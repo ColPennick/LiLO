@@ -13,6 +13,7 @@ public sealed record SyncModeChoice(string Key, string Label);
 public sealed record LampChoice(string Id, string Name);
 public sealed record AudioSourceChoice(AudioSourceKind Kind, string Label);
 public sealed record MonitorChoice(int Index, string Label);
+public sealed record DarkChoice(LiLO.Core.Ambilight.DarkBehavior Mode, string Label);
 public sealed record ColorModeChoice(LiLO.Core.Ambilight.ZoneColorMode Mode, string Label);
 
 public sealed partial class MainViewModel
@@ -74,6 +75,17 @@ public sealed partial class MainViewModel
     [ObservableProperty] private int _syncMonitor;
     [ObservableProperty] private LiLO.Core.Ambilight.ZoneColorMode _syncColorMode;
     [ObservableProperty] private double _syncMinSaturation;
+    [ObservableProperty] private bool _syncFollowBrightness = true;
+    [ObservableProperty] private double _syncMinBrightness = 1;
+    [ObservableProperty] private double _syncDarkThreshold = 4;
+    [ObservableProperty] private LiLO.Core.Ambilight.DarkBehavior _syncDark;
+
+    public IReadOnlyList<DarkChoice> SyncDarkChoices { get; } =
+    [
+        new(LiLO.Core.Ambilight.DarkBehavior.Dim, "Minimal dimmen (Farbe halten)"),
+        new(LiLO.Core.Ambilight.DarkBehavior.Off, "Lampe ausschalten"),
+        new(LiLO.Core.Ambilight.DarkBehavior.Hold, "Letzten Zustand halten"),
+    ];
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncRectText))] private LiLO.Core.Ambilight.NormalizedRect _syncRect = LiLO.Core.Ambilight.NormalizedRect.Full;
 
     public bool SyncIsCustomArea => SyncMode == "amb-custom";
@@ -184,6 +196,10 @@ public sealed partial class MainViewModel
             SyncRect = s.CustomRect.Clamped();
             SyncColorMode = s.ColorMode;
             SyncMinSaturation = s.MinSaturation * 100;
+            SyncFollowBrightness = s.FollowBrightness;
+            SyncMinBrightness = s.MinBrightness;
+            SyncDarkThreshold = s.DarkThreshold;
+            SyncDark = s.Dark;
             SyncAudioApp = s.AudioApp;
             SyncAudioSource = s.AudioSource;
             var mode = ModeKey(s);
@@ -286,6 +302,10 @@ public sealed partial class MainViewModel
             CustomRect = SyncRect,
             ColorMode = SyncColorMode,
             MinSaturation = SyncMinSaturation / 100,
+            FollowBrightness = SyncFollowBrightness,
+            MinBrightness = (int)Math.Round(SyncMinBrightness),
+            DarkThreshold = SyncDarkThreshold,
+            Dark = SyncDark,
             CustomColors = SyncCustomColors,
             LevelColors = _levelColors,
             SpectrumColors = _spectrumColors,

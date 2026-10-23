@@ -30,6 +30,14 @@ public sealed record SyncSettings
     public ZoneColorMode ColorMode { get; init; } = ZoneColorMode.Average;
     /// <summary>Ignore pixels less saturated than this (0..1), e.g. grey UI around a team color.</summary>
     public double MinSaturation { get; init; }
+
+    /// <summary>Lamp brightness follows the picture brightness; a black picture then dims or switches the lamp off.</summary>
+    public bool FollowBrightness { get; init; } = true;
+    /// <summary>Lowest lamp brightness (percent) while following the picture.</summary>
+    public int MinBrightness { get; init; } = 1;
+    /// <summary>Picture brightness in percent below which it counts as dark.</summary>
+    public double DarkThreshold { get; init; } = 4;
+    public DarkBehavior Dark { get; init; } = DarkBehavior.Dim;
     public int Fps { get; init; } = 15;
     public double Smoothing { get; init; } = 0.5;
     /// <summary>Gaming mode: 30 FPS with minimal smoothing.</summary>
@@ -156,6 +164,11 @@ public sealed class SyncService
                     SampleStep = 2,
                     Saturation = s.Saturation,
                     Monitor = s.Monitor,
+                    FollowBrightness = s.FollowBrightness,
+                    MinBrightness = s.MinBrightness,
+                    MaxBrightness = s.Brightness,
+                    DarkThreshold = s.DarkThreshold,
+                    Dark = s.Dark,
                 };
                 await new AmbilightEngine(_capture).RunAsync(settings, BuildZones(s, channels), ct).ConfigureAwait(false);
             }

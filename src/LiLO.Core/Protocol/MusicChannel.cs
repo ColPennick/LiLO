@@ -16,7 +16,7 @@ public interface IMusicCapable
 /// Yeelight music mode: the lamp connects back to a local TCP listener and accepts
 /// commands without the 60/minute limit. Required for Ambilight and audio sync.
 /// </summary>
-public sealed class MusicChannel : IColorSink, IAsyncDisposable
+public sealed class MusicChannel : IColorSink, IBrightnessSink, IAsyncDisposable
 {
     private readonly IYeelightConnection _control;
     private readonly TcpClient _client;
@@ -75,6 +75,11 @@ public sealed class MusicChannel : IColorSink, IAsyncDisposable
 
     public Task SetBrightnessAsync(int percent, CancellationToken ct = default) =>
         SendAsync("set_bright", $"[{Math.Clamp(percent, 1, 100)},\"sudden\",0]", ct);
+
+    ValueTask IBrightnessSink.SetBrightnessAsync(int percent, CancellationToken ct) => new(SetBrightnessAsync(percent, ct));
+
+    ValueTask IBrightnessSink.SetPowerAsync(bool on, CancellationToken ct) =>
+        new(SendAsync("set_power", $"[\"{(on ? "on" : "off")}\",\"sudden\",0]", ct));
 
     private async Task SendAsync(string method, string parameters, CancellationToken ct)
     {

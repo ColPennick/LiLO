@@ -279,6 +279,24 @@
                                 <TextBlock DockPanel.Dock="Left" Text="Graue Pixel ignorieren" Width="170" VerticalAlignment="Center" />
                                 <Slider Minimum="0" Maximum="90" Value="{Binding SyncMinSaturation}" IsEnabled="{Binding SyncIdle}" Margin="0,6" />
                             </DockPanel>
+                            <CheckBox Content="Helligkeit folgt dem Bild (dunkles Bild = dunkle Lampe)" IsChecked="{Binding SyncFollowBrightness}" IsEnabled="{Binding SyncIdle}" Margin="0,8,0,4" />
+                            <StackPanel IsEnabled="{Binding SyncFollowBrightness}">
+                                <DockPanel Margin="0,4">
+                                    <TextBlock DockPanel.Dock="Left" Text="Bei dunklem Bild" Width="170" VerticalAlignment="Center" />
+                                    <ComboBox ItemsSource="{Binding SyncDarkChoices}" DisplayMemberPath="Label" SelectedValuePath="Mode"
+                                              SelectedValue="{Binding SyncDark}" IsEnabled="{Binding SyncIdle}" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SyncDarkThreshold, StringFormat={}{0:0} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Left" Text="Dunkel-Schwelle" Width="170" VerticalAlignment="Center" />
+                                    <Slider Minimum="0" Maximum="30" Value="{Binding SyncDarkThreshold}" IsEnabled="{Binding SyncIdle}" Margin="0,6" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SyncMinBrightness, StringFormat={}{0:0} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Left" Text="Mindesthelligkeit" Width="170" VerticalAlignment="Center" />
+                                    <Slider Minimum="1" Maximum="50" Value="{Binding SyncMinBrightness}" IsEnabled="{Binding SyncIdle}" Margin="0,6" />
+                                </DockPanel>
+                            </StackPanel>
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding SyncSaturation, StringFormat={}{0:0} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
                                 <TextBlock DockPanel.Dock="Left" Text="Farbsättigung" Width="170" VerticalAlignment="Center" />

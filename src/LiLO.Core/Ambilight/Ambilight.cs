@@ -178,6 +178,33 @@ public sealed record AmbilightSettings
 
     /// <summary>Color saturation factor: 1 = unchanged, above 1 = more vivid, below 1 = paler.</summary>
     public double Saturation { get; init; } = 1.0;
+
+    /// <summary>Lamp brightness follows the scene brightness (needs a sink that supports brightness).</summary>
+    public bool FollowBrightness { get; init; } = true;
+    /// <summary>Brightness range in percent used while following the scene.</summary>
+    public int MinBrightness { get; init; } = 1;
+    public int MaxBrightness { get; init; } = 100;
+    /// <summary>Scene brightness (percent) below which the image counts as dark.</summary>
+    public double DarkThreshold { get; init; } = 4;
+    public DarkBehavior Dark { get; init; } = DarkBehavior.Dim;
+}
+
+/// <summary>What the lamp does while the picture is (nearly) black.</summary>
+public enum DarkBehavior
+{
+    /// <summary>Stay on at the minimum brightness, keeping the last color.</summary>
+    Dim,
+    /// <summary>Switch the lamp off and back on when the picture brightens.</summary>
+    Off,
+    /// <summary>Do nothing; the lamp stays as it was.</summary>
+    Hold,
+}
+
+/// <summary>A sink that can also control brightness and power (music-mode channels).</summary>
+public interface IBrightnessSink
+{
+    ValueTask SetBrightnessAsync(int percent, CancellationToken ct);
+    ValueTask SetPowerAsync(bool on, CancellationToken ct);
 }
 
 public sealed class AmbilightEngine
@@ -190,7 +217,7 @@ public sealed class AmbilightEngine
     {
         _capture.SelectMonitor(settings.Monitor);
         var smoothed = new (double R, double G, double B)?[zones.Count];
-        var sent = new RgbColor?[zones.Count];
+        var states = zones.Select(_ => new ZoneState()).ToArray();
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1.0 / Math.Clamp(settings.TargetFps, 1, 60)));
 
         while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
@@ -207,17 +234,90 @@ public sealed class AmbilightEngine
                 var cur = (R: prev.R * a + raw.R * (1 - a), G: prev.G * a + raw.G * (1 - a), B: prev.B * a + raw.B * (1 - a));
                 smoothed[i] = cur;
 
-                var color = ColorParser.Saturate(new RgbColor((byte)Math.Round(cur.R), (byte)Math.Round(cur.G), (byte)Math.Round(cur.B)), settings.Saturation);
-                if (sent[i] is { } last && MaxDelta(last, color) < settings.MinChange) continue;
-
-                sent[i] = color;
-                try { await zones[i].Sink.PushAsync(color, ct).ConfigureAwait(false); }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    sent[i] = null; // retry on next frame
-                }
+                var state = states[i];
+                var ok = await UpdateZoneAsync(z.Sink, state, cur, settings, ct).ConfigureAwait(false);
+                if (!ok) { state.SentColor = null; state.SentBrightness = null; } // retry on next frame
             }
         }
+    }
+
+    private sealed class ZoneState
+    {
+        public RgbColor? SentColor;
+        public int? SentBrightness;
+        public bool Off, Dark;
+    }
+
+    /// <summary>Returns false if sending failed.</summary>
+    private static async Task<bool> UpdateZoneAsync(IColorSink sink, ZoneState st, (double R, double G, double B) cur, AmbilightSettings s, CancellationToken ct)
+    {
+        try
+        {
+            var max = Math.Max(cur.R, Math.Max(cur.G, cur.B));
+            var color = new RgbColor((byte)Math.Round(cur.R), (byte)Math.Round(cur.G), (byte)Math.Round(cur.B));
+
+            if (!s.FollowBrightness || sink is not IBrightnessSink lamp)
+            {
+                color = ColorParser.Saturate(color, s.Saturation);
+                if (st.SentColor is { } last && MaxDelta(last, color) < s.MinChange) return true;
+                st.SentColor = color;
+                await sink.PushAsync(color, ct).ConfigureAwait(false);
+                return true;
+            }
+
+            // The lamp treats RGB as hue/saturation only (brightness is separate), so a dark scene would
+            // otherwise light up at full brightness. Send the color at full value plus the scene brightness.
+            var value = max / 255.0 * 100;
+            var threshold = Math.Clamp(s.DarkThreshold, 0, 50);
+            st.Dark = st.Dark ? value < threshold + 2 : value < threshold;
+
+            if (st.Dark)
+            {
+                switch (s.Dark)
+                {
+                    case DarkBehavior.Off:
+                        if (!st.Off) { await lamp.SetPowerAsync(false, ct).ConfigureAwait(false); st.Off = true; }
+                        return true;
+                    case DarkBehavior.Hold:
+                        return true;
+                    default:
+                        await SetBrightnessIfChangedAsync(lamp, st, s.MinBrightness, ct).ConfigureAwait(false);
+                        return true;
+                }
+            }
+
+            if (st.Off)
+            {
+                await lamp.SetPowerAsync(true, ct).ConfigureAwait(false);
+                st.Off = false;
+                st.SentBrightness = null;
+            }
+
+            var t = Math.Sqrt(Math.Clamp(value / 50.0, 0, 1));
+            var minB = Math.Clamp(s.MinBrightness, 1, 100);
+            var maxB = Math.Clamp(s.MaxBrightness, minB, 100);
+            await SetBrightnessIfChangedAsync(lamp, st, (int)Math.Round(minB + (maxB - minB) * t), ct).ConfigureAwait(false);
+
+            var k = 255.0 / Math.Max(1.0, max);
+            var full = ColorParser.Saturate(new RgbColor(
+                (byte)Math.Min(255, Math.Round(cur.R * k)), (byte)Math.Min(255, Math.Round(cur.G * k)), (byte)Math.Min(255, Math.Round(cur.B * k))), s.Saturation);
+            if (st.SentColor is { } prev && MaxDelta(prev, full) < s.MinChange) return true;
+            st.SentColor = full;
+            await sink.PushAsync(full, ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task SetBrightnessIfChangedAsync(IBrightnessSink lamp, ZoneState st, int percent, CancellationToken ct)
+    {
+        percent = Math.Clamp(percent, 1, 100);
+        if (st.SentBrightness is { } b && Math.Abs(b - percent) < 2) return;
+        st.SentBrightness = percent;
+        await lamp.SetBrightnessAsync(percent, ct).ConfigureAwait(false);
     }
 
     private static int MaxDelta(RgbColor a, RgbColor b) =>
