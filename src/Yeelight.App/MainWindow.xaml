@@ -1,0 +1,57 @@
+<Window x:Class="Yeelight.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Yeelight Control" Height="560" Width="720" MinWidth="560">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,12">
+            <Button DockPanel.Dock="Right" Content="Geräte suchen" Padding="12,4" Margin="8,0,0,0"
+                    Command="{Binding DiscoverCommand}" />
+            <Button DockPanel.Dock="Right" Content="Hinzufügen" Padding="12,4" Margin="8,0,0,0"
+                    Command="{Binding AddManualCommand}" />
+            <TextBox Text="{Binding ManualHost, UpdateSourceTrigger=PropertyChanged}" Padding="4"
+                     ToolTip="IP-Adresse der Lampe, z. B. 192.168.178.22" />
+        </DockPanel>
+
+        <ScrollViewer Grid.Row="1">
+            <ItemsControl ItemsSource="{Binding Devices}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="#DDD" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" />
+                                    <TextBlock Text="{Binding Host}" Foreground="Gray" />
+                                    <TextBlock Text="{Binding Status}" Foreground="Gray" Margin="0,4,0,0" />
+                                    <ToggleButton Content="Ein / Aus" IsChecked="{Binding IsOn}" Margin="0,8,0,0" Padding="8,4" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                    <TextBlock Text="{Binding Brightness, StringFormat=Helligkeit: {0:0}%}" />
+                                    <Slider Minimum="1" Maximum="100" Value="{Binding Brightness}" />
+                                    <TextBlock Text="{Binding Kelvin, StringFormat=Farbtemperatur: {0:0} K}" Margin="0,6,0,0" />
+                                    <Slider Minimum="1700" Maximum="6500" Value="{Binding Kelvin}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="Rot" Margin="0,0,6,0" Padding="10,2" Command="{Binding SetColorCommand}" CommandParameter="255,0,0" />
+                                        <Button Content="Grün" Margin="0,0,6,0" Padding="10,2" Command="{Binding SetColorCommand}" CommandParameter="0,255,0" />
+                                        <Button Content="Blau" Margin="0,0,6,0" Padding="10,2" Command="{Binding SetColorCommand}" CommandParameter="0,0,255" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <TextBlock Grid.Row="2" Text="{Binding StatusText}" Foreground="Gray" />
+    </Grid>
+</Window>
