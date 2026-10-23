@@ -5,6 +5,6 @@
     <Authors>Lilith Frahm</Authors>
     <Company>Lilith Frahm</Company>
     <Copyright>Copyright © 2026 Lilith Frahm. Alle Rechte vorbehalten.</Copyright>
-    <Description>Lilith's Light Organizer – lokale Windows-Steuerung für Yeelight-Lampen über die LAN-API, ohne Cloud.</Description>
+    <Description>Lilith's Light Organizer – lokale Steuerung von Lichtquellen und Effekten, ohne Cloud.</Description>
   </PropertyGroup>
 </Project>

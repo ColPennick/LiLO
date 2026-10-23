@@ -1,0 +1,67 @@
+<p align="center">
+  <img src="src/LiLO.App/Assets/app.png" alt="LiLO" width="128" />
+</p>
+
+# LiLO – Lilith's Light Organizer
+
+Lokale Windows-Anwendung zur Steuerung von Lichtquellen – ohne Cloud, ohne Hersteller-App. Derzeit unterstützt: **Yeelight** über die LAN-API. Weitere Hersteller und Lichtquellen sind geplant; die Architektur ist dafür herstellerunabhängig ausgelegt (siehe [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+
+> Privates Projekt in aktiver Entwicklung. Nicht mit Yeelight, Xiaomi oder Microsoft verbunden.
+
+## Funktionen
+
+- **Geräte:** automatische Suche (SSDP), manuelles Hinzufügen, mehrere Lampen, Gruppen
+- **Steuerung:** Ein/Aus, Helligkeit, Weißton (Kelvin), RGB/HSV, Farbwahl, Presets
+- **Szenen und Animationen:** Zustände speichern/laden, lampenseitige Farbabläufe
+- **Ambilight:** ganzer Bildschirm, Bereiche (oben/unten/links/rechts), Zonen für mehrere Lampen, Gaming-Modus (bis 30 FPS)
+- **Musik:** Pegel, Frequenzbänder (Bass/Mitten/Höhen) und Beat-Impulse; Quellen: Windows-Wiedergabe, Mikrofon oder einzelne Anwendung
+- **Live-Anzeigen:** Messwerte (CPU, RAM, Akku, Datenträger …) als fließender Farbverlauf
+- **Trigger (WENN → DANN):** Netzwerk, CPU/RAM, Prozess gestartet/beendet, Akku, Netzteil, Sitzung gesperrt, Leerlauf, Download fertig u. a.
+- **Zeitpläne:** zeitgesteuerte Regeln (z. B. 6500 K morgens, 2700 K abends)
+- **Komfort:** Hell/Dunkel-Design, Tray-Icon, Autostart, einzelne Instanz
+
+## Voraussetzungen
+
+- Windows 10 (Build 19041) oder neuer, Windows 11 empfohlen
+- .NET 10 SDK zum Bauen (die veröffentlichte EXE ist eigenständig)
+- Yeelight: *LAN Control* in der Lampen-Einstellung aktiviert; Lampe und PC im selben Netz
+
+## Bauen und starten
+
+```powershell
+dotnet build
+dotnet test
+dotnet run --project src\LiLO.App
+```
+
+Einzelne, eigenständige EXE (`publish\LiLO.exe`):
+
+```powershell
+dotnet publish src\LiLO.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+```
+
+Die Lösung `LiLO.sln` lässt sich direkt in Visual Studio öffnen. Autostart funktioniert nur mit der veröffentlichten EXE.
+
+## Hinweise zum Betrieb
+
+- **Firewall:** Ambilight und Musik nutzen den Yeelight-Music-Mode; die Lampe verbindet sich zu LiLO zurück. Beim ersten Start bitte den Zugriff im privaten Netz erlauben.
+- **Spiele:** Im exklusiven Vollbild kann die Bildschirmaufnahme schwarz bleiben; Fenster- oder randloser Modus funktioniert.
+- **Sync und Live-Anzeige:** Beim Start einer Sync-Sitzung werden Live-Anzeigen deaktiviert; beim Stoppen wird der vorherige Lampenzustand wiederhergestellt.
+- **Daten:** Konfiguration in `%APPDATA%\LiLO\config.json`, Fehlerprotokoll in `%APPDATA%\LiLO\error.log`.
+
+## Projektstruktur
+
+| Pfad | Inhalt |
+|---|---|
+| `src/LiLO.Core` | Kernlogik ohne UI (Geräte, Treiber, Szenen, Trigger, Ambilight, Audio, Sync) |
+| `src/LiLO.App` | WPF-Oberfläche |
+| `tests/LiLO.Core.Tests` | Unit-Tests mit Fake-Lampe |
+| `docs` | Architektur und Entwicklungsnotizen |
+
+## Technologien
+
+.NET 10, WPF, [NAudio](https://github.com/naudio/NAudio) (MIT), [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) (MIT), Microsoft.Extensions.Hosting/Logging (MIT).
+
+## Autorin und Lizenz
+
+Entwickelt von **Lilith Frahm**. Copyright © 2026 Lilith Frahm. Alle Rechte vorbehalten.

@@ -1,0 +1,77 @@
+﻿<Window x:Class="LiLO.App.Views.GaugeEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Live-Anzeige bearbeiten" Width="560" Height="560" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="80" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.Resources>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Margin" Value="0,0,8,0" /></Style>
+                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Setter Property="Padding" Value="4" /><Setter Property="Margin" Value="0,3" /></Style>
+                <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}"><Setter Property="Margin" Value="0,3" /></Style>
+            </Grid.Resources>
+
+            <TextBlock Text="Name" />
+            <TextBox x:Name="NameBox" Grid.Column="1" Grid.ColumnSpan="3" />
+
+            <TextBlock Grid.Row="1" Text="Messwert" />
+            <ComboBox x:Name="MetricBox" Grid.Row="1" Grid.Column="1" DisplayMemberPath="Label" SelectionChanged="Metric_Changed" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="Lampe" Margin="12,0,8,0" />
+            <ComboBox x:Name="DeviceBox" Grid.Row="1" Grid.Column="3" Width="150" DisplayMemberPath="Name" HorizontalAlignment="Left" />
+
+            <TextBlock Grid.Row="2" Text="Wert für Anfang / Ende" />
+            <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                <TextBox x:Name="MinBox" Width="70" />
+                <TextBlock Text="  →  " />
+                <TextBox x:Name="MaxBox" Width="70" />
+                <TextBlock x:Name="UnitText" Margin="6,0,0,0" />
+            </StackPanel>
+
+            <TextBlock Grid.Row="3" Text="Helligkeit %" />
+            <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
+                <TextBox x:Name="BrightBox" Width="70" />
+                <TextBlock Text="  Aktualisierung (s)  " />
+                <TextBox x:Name="IntervalBox" Width="70" />
+            </StackPanel>
+        </Grid>
+
+        <GroupBox Grid.Row="1" Header="Farbverlauf (Position 0 % = Anfangswert, 100 % = Endwert)" Margin="0,10,0,0">
+            <DataGrid x:Name="StopGrid" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column" SelectionMode="Single">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Position (%)" Binding="{Binding Position}" Width="110" />
+                    <DataGridTextColumn Header="Farbe (#RRGGBB)" Binding="{Binding Color}" Width="*" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </GroupBox>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+            <Button Content="Stopp hinzufügen" Padding="10,3" Margin="0,0,8,0" Click="AddStop_Click" />
+            <Button Content="Stopp entfernen" Padding="10,3" Margin="0,0,8,0" Click="RemoveStop_Click" />
+            <Button Content="Grün → Rot" Padding="10,3" Margin="0,0,8,0" Click="PresetGreenRed_Click" />
+            <Button Content="Blau → Rot" Padding="10,3" Click="PresetBlueRed_Click" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="Speichern" IsDefault="True" Width="90" Margin="0,0,8,0" Click="Ok_Click" />
+            <Button Content="Abbrechen" IsCancel="True" Width="90" />
+        </StackPanel>
+    </Grid>
+</Window>
