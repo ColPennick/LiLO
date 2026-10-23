@@ -19,13 +19,16 @@ public interface IMusicCapable
 public sealed class MusicChannel : IColorSink, IBrightnessSink, IAsyncDisposable
 {
     private readonly IYeelightConnection _control;
-    private readonly TcpClient _client;
-    private readonly NetworkStream _stream;
+    private readonly DeviceInfo _info;
+    private TcpClient _client;
+    private NetworkStream _stream;
+    private volatile bool _off;
     private readonly SemaphoreSlim _write = new(1, 1);
     private int _id;
 
-    private MusicChannel(IYeelightConnection control, TcpClient client)
+    private MusicChannel(DeviceInfo info, IYeelightConnection control, TcpClient client)
     {
+        _info = info;
         _control = control;
         _client = client;
         _stream = client.GetStream();
@@ -34,7 +37,10 @@ public sealed class MusicChannel : IColorSink, IBrightnessSink, IAsyncDisposable
     /// <summary>Transition used for color changes.</summary>
     public TimeSpan Transition { get; set; } = TimeSpan.FromMilliseconds(80);
 
-    public static async Task<MusicChannel> OpenAsync(DeviceInfo info, IYeelightConnection control, CancellationToken ct)
+    public static async Task<MusicChannel> OpenAsync(DeviceInfo info, IYeelightConnection control, CancellationToken ct) =>
+        new(info, control, await ConnectAsync(info, control, ct).ConfigureAwait(false));
+
+    private static async Task<TcpClient> ConnectAsync(DeviceInfo info, IYeelightConnection control, CancellationToken ct)
     {
         var localIp = LocalAddressFor(info.Host, info.Port);
         var listener = new TcpListener(IPAddress.Any, 0);
@@ -54,7 +60,7 @@ public sealed class MusicChannel : IColorSink, IBrightnessSink, IAsyncDisposable
                 throw new YeelightException("Lamp did not connect back (check the Windows firewall for this app)");
             }
             client.NoDelay = true;
-            return new MusicChannel(control, client);
+            return client;
         }
         finally { listener.Stop(); }
     }
@@ -68,18 +74,38 @@ public sealed class MusicChannel : IColorSink, IBrightnessSink, IAsyncDisposable
 
     public async ValueTask PushAsync(RgbColor color, CancellationToken ct)
     {
+        if (_off) return;
         // An all-black value is rejected by some firmware; 1 is visually identical.
         var value = Math.Max(1, color.ToInt());
         await SendAsync("set_rgb", $"[{value},\"smooth\",{(int)Transition.TotalMilliseconds}]", ct).ConfigureAwait(false);
     }
 
     public Task SetBrightnessAsync(int percent, CancellationToken ct = default) =>
-        SendAsync("set_bright", $"[{Math.Clamp(percent, 1, 100)},\"sudden\",0]", ct);
+        _off ? Task.CompletedTask : SendAsync("set_bright", $"[{Math.Clamp(percent, 1, 100)},\"sudden\",0]", ct);
 
     ValueTask IBrightnessSink.SetBrightnessAsync(int percent, CancellationToken ct) => new(SetBrightnessAsync(percent, ct));
 
-    ValueTask IBrightnessSink.SetPowerAsync(bool on, CancellationToken ct) =>
-        new(SendAsync("set_power", $"[\"{(on ? "on" : "off")}\",\"sudden\",0]", ct));
+    // Powering off ends music mode on the lamp and closes the socket, so power goes via the
+    // control connection and music mode is re-established when the lamp is switched on again.
+    async ValueTask IBrightnessSink.SetPowerAsync(bool on, CancellationToken ct)
+    {
+        if (!on)
+        {
+            if (_off) return;
+            await _control.SendAsync("set_power", ["off", "sudden", 0], ct).ConfigureAwait(false);
+            _off = true;
+            return;
+        }
+        if (!_off) return;
+        await _control.SendAsync("set_power", ["on", "sudden", 0], ct).ConfigureAwait(false);
+        var fresh = await ConnectAsync(_info, _control, ct).ConfigureAwait(false);
+        var old = _client;
+        await _write.WaitAsync(ct).ConfigureAwait(false);
+        try { _client = fresh; _stream = fresh.GetStream(); }
+        finally { _write.Release(); }
+        old.Dispose();
+        _off = false;
+    }
 
     private async Task SendAsync(string method, string parameters, CancellationToken ct)
     {
