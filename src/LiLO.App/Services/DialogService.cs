@@ -14,6 +14,7 @@ public interface IDialogService
     bool Confirm(string message);
     void Info(string message);
     LiLO.Core.Presets.LightPreset? EditProfile(LiLO.Core.Presets.LightPreset? existing);
+    LiLO.Core.Ambilight.NormalizedRect? PickZone(int monitorIndex, LiLO.Core.Ambilight.NormalizedRect current);
     string? PickOpenFile(string title, string filter);
     string? PickSaveFile(string title, string filter, string fileName);
     ColorFlow? EditFlow(ColorFlow? existing);
@@ -65,6 +66,23 @@ public sealed class DialogService : IDialogService
     }
 
     public void Info(string message) => MessageBox.Show(Owner, message, "LiLO", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    public LiLO.Core.Ambilight.NormalizedRect? PickZone(int monitorIndex, LiLO.Core.Ambilight.NormalizedRect current)
+    {
+        var monitor = Monitors.Resolve(monitorIndex);
+        if (monitor is null) return null;
+
+        // Minimize LiLO so the screenshot shows the actual screen content.
+        var owner = Owner;
+        var state = owner?.WindowState ?? WindowState.Normal;
+        if (owner is not null) owner.WindowState = WindowState.Minimized;
+        System.Threading.Thread.Sleep(400);
+        var shot = ZonePickerWindow.Screenshot(monitor);
+        if (owner is not null) owner.WindowState = state;
+
+        var dlg = new ZonePickerWindow(shot, monitor, current) { Owner = owner };
+        return dlg.ShowDialog() == true ? dlg.Result : null;
+    }
 
     public LiLO.Core.Presets.LightPreset? EditProfile(LiLO.Core.Presets.LightPreset? existing)
     {

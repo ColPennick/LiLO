@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LiLO.App.Services;
 using LiLO.Core.Audio;
 using LiLO.Core.Devices;
 using LiLO.Core.Presets;
@@ -11,6 +12,8 @@ namespace LiLO.App.ViewModels;
 public sealed record SyncModeChoice(string Key, string Label);
 public sealed record LampChoice(string Id, string Name);
 public sealed record AudioSourceChoice(AudioSourceKind Kind, string Label);
+public sealed record MonitorChoice(int Index, string Label);
+public sealed record ColorModeChoice(LiLO.Core.Ambilight.ZoneColorMode Mode, string Label);
 
 public sealed partial class MainViewModel
 {
@@ -23,6 +26,7 @@ public sealed partial class MainViewModel
         new("amb-bottom", "Ambilight – unten"),
         new("amb-left", "Ambilight – links"),
         new("amb-right", "Ambilight – rechts"),
+        new("amb-custom", "Ambilight – eigener Bereich (frei wählbar)"),
         new("amb-zones", "Ambilight – Zonen (Lampen: links, rechts, oben, unten)"),
         new("amb-gaming", "Ambilight – Gaming (30 FPS, minimal geglättet)"),
         new("audio-level", "Musik – Pegel (grün → gelb → rot)"),
@@ -58,6 +62,39 @@ public sealed partial class MainViewModel
     }
 
     public ObservableCollection<LampChoice> SyncLamps { get; } = new();
+
+    public ObservableCollection<MonitorChoice> SyncMonitors { get; } = new();
+
+    public IReadOnlyList<ColorModeChoice> SyncColorModes { get; } =
+    [
+        new(LiLO.Core.Ambilight.ZoneColorMode.Average, "Durchschnittsfarbe"),
+        new(LiLO.Core.Ambilight.ZoneColorMode.Dominant, "Dominante Farbe (z. B. Teamfarbe)"),
+    ];
+
+    [ObservableProperty] private int _syncMonitor;
+    [ObservableProperty] private LiLO.Core.Ambilight.ZoneColorMode _syncColorMode;
+    [ObservableProperty] private double _syncMinSaturation;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncRectText))] private LiLO.Core.Ambilight.NormalizedRect _syncRect = LiLO.Core.Ambilight.NormalizedRect.Full;
+
+    public bool SyncIsCustomArea => SyncMode == "amb-custom";
+    public string SyncRectText => $"X {SyncRect.X:P0}, Y {SyncRect.Y:P0}, Breite {SyncRect.Width:P0}, Höhe {SyncRect.Height:P0}";
+
+    [RelayCommand]
+    private void RefreshMonitors()
+    {
+        var keep = SyncMonitor;
+        SyncMonitors.Clear();
+        foreach (var m in Monitors.List()) SyncMonitors.Add(new MonitorChoice(m.Index, m.Label));
+        SyncMonitor = SyncMonitors.Any(m => m.Index == keep)
+            ? keep
+            : Monitors.Resolve(-1)?.Index ?? 0;
+    }
+
+    [RelayCommand]
+    private void PickSyncZone()
+    {
+        if (_dialogs.PickZone(SyncMonitor, SyncRect) is { } rect) SyncRect = rect;
+    }
 
     [ObservableProperty] private string _syncMode = "amb-full";
     [ObservableProperty] private string _syncLampId = "";
@@ -113,6 +150,7 @@ public sealed partial class MainViewModel
         LoadTrio(newValue);
         OnPropertyChanged(nameof(SyncIsAudio));
         OnPropertyChanged(nameof(SyncIsAmbilight));
+        OnPropertyChanged(nameof(SyncIsCustomArea));
         OnPropertyChanged(nameof(SyncColorLabel1));
         OnPropertyChanged(nameof(SyncColorLabel2));
         OnPropertyChanged(nameof(SyncColorLabel3));
@@ -142,6 +180,10 @@ public sealed partial class MainViewModel
             SyncBrightness = s.Brightness;
             SyncSaturation = s.Saturation * 100;
             SyncCustomColors = s.CustomColors;
+            SyncMonitor = s.Monitor >= 0 ? s.Monitor : Monitors.Resolve(-1)?.Index ?? 0;
+            SyncRect = s.CustomRect.Clamped();
+            SyncColorMode = s.ColorMode;
+            SyncMinSaturation = s.MinSaturation * 100;
             SyncAudioApp = s.AudioApp;
             SyncAudioSource = s.AudioSource;
             var mode = ModeKey(s);
@@ -194,6 +236,7 @@ public sealed partial class MainViewModel
     private void InitSync()
     {
         ApplySyncSettings(_config.Current.Settings.Sync);
+        RefreshMonitors();
         LoadSyncProfiles();
 
         Devices.CollectionChanged += (_, _) => RefreshSyncLamps();
@@ -222,6 +265,7 @@ public sealed partial class MainViewModel
             "amb-left" => AmbilightArea.Left,
             "amb-right" => AmbilightArea.Right,
             "amb-zones" => AmbilightArea.Zones,
+            "amb-custom" => AmbilightArea.Custom,
             _ => AmbilightArea.Full,
         };
         return new SyncSettings
@@ -238,6 +282,10 @@ public sealed partial class MainViewModel
             AudioMode = SyncMode switch { "audio-level" => AudioVisualMode.Level, "audio-beat" => AudioVisualMode.Beat, _ => AudioVisualMode.Spectrum },
             Sensitivity = SyncSensitivity,
             Saturation = SyncSaturation / 100,
+            Monitor = SyncMonitor,
+            CustomRect = SyncRect,
+            ColorMode = SyncColorMode,
+            MinSaturation = SyncMinSaturation / 100,
             CustomColors = SyncCustomColors,
             LevelColors = _levelColors,
             SpectrumColors = _spectrumColors,

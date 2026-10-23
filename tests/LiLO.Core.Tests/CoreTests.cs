@@ -211,6 +211,29 @@ public class AnalysisTests
     }
 
     [Fact]
+    public void Sample_CustomRect_AndDominantColor()
+    {
+        // 10x10 frame: grey background, a 2x2 green patch at (6,6)
+        var data = new byte[10 * 10 * 4];
+        for (var y = 0; y < 10; y++)
+            for (var x = 0; x < 10; x++)
+            {
+                var i = (y * 10 + x) * 4;
+                var green = x >= 6 && x < 8 && y >= 6 && y < 8;
+                (data[i], data[i + 1], data[i + 2], data[i + 3]) = green ? ((byte)0, (byte)200, (byte)0, (byte)255) : ((byte)90, (byte)90, (byte)90, (byte)255);
+            }
+        var frame = new ScreenFrame(10, 10, 40, data);
+
+        var patch = new NormalizedRect(0.6, 0.6, 0.2, 0.2);
+        Assert.Equal(new RgbColor(0, 200, 0), ColorAnalyzer.Sample(frame, ScreenRegion.Full, patch, ZoneColorMode.Average, 0, 1));
+
+        // whole frame: dominant ignores grey, saturation filter too
+        Assert.Equal(new RgbColor(0, 200, 0), ColorAnalyzer.Sample(frame, ScreenRegion.Full, null, ZoneColorMode.Dominant, 0, 1));
+        Assert.Equal(new RgbColor(0, 200, 0), ColorAnalyzer.Sample(frame, ScreenRegion.Full, null, ZoneColorMode.Average, 0.5, 1));
+        Assert.Equal(new RgbColor(90, 90, 90), ColorAnalyzer.Sample(frame, ScreenRegion.Full, new NormalizedRect(0, 0, 0.3, 0.3), ZoneColorMode.Dominant, 0, 1));
+    }
+
+    [Fact]
     public void LevelColor_GoesGreenToRed()
     {
         Assert.Equal(new RgbColor(0, 255, 0), AudioAnalysis.LevelToColor(0));

@@ -7,10 +7,37 @@ public sealed record ScreenFrame(int Width, int Height, int Stride, byte[] Bgra)
 
 public enum ScreenRegion { Full, Top, Bottom, Left, Right }
 
+/// <summary>How a zone's pixels are reduced to one color.</summary>
+public enum ZoneColorMode
+{
+    /// <summary>Mean of all pixels.</summary>
+    Average,
+    /// <summary>The most prominent hue (weighted by saturation and brightness) – good for team or status colors.</summary>
+    Dominant,
+}
+
+/// <summary>Rectangle in fractions (0..1) of the captured monitor.</summary>
+public sealed record NormalizedRect(double X, double Y, double Width, double Height)
+{
+    public static NormalizedRect Full { get; } = new(0, 0, 1, 1);
+
+    public NormalizedRect Clamped()
+    {
+        var x = Math.Clamp(double.IsFinite(X) ? X : 0, 0, 1);
+        var y = Math.Clamp(double.IsFinite(Y) ? Y : 0, 0, 1);
+        var w = Math.Clamp(double.IsFinite(Width) ? Width : 1, 0, 1 - x);
+        var h = Math.Clamp(double.IsFinite(Height) ? Height : 1, 0, 1 - y);
+        return new(x, y, w, h);
+    }
+}
+
 public interface IScreenCaptureSource : IAsyncDisposable
 {
     /// <summary>Returns the latest frame, or null if the screen has not changed.</summary>
     ValueTask<ScreenFrame?> CaptureAsync(CancellationToken ct);
+
+    /// <summary>Selects the monitor to capture; negative = primary. Sources that cannot switch ignore it.</summary>
+    void SelectMonitor(int index) { }
 }
 
 public interface IColorSink
@@ -56,6 +83,73 @@ public static class ColorAnalyzer
         return n == 0 ? default : new RgbColor((byte)(r / n), (byte)(g / n), (byte)(b / n));
     }
 
+    /// <summary>
+    /// Reduces a zone (a fixed region or a free rectangle) to one color. Pixels below <paramref name="minSaturation"/>
+    /// (0..1) are ignored unless nothing else is left.
+    /// </summary>
+    public static RgbColor Sample(ScreenFrame frame, ScreenRegion region, NormalizedRect? rect, ZoneColorMode mode, double minSaturation, int step)
+    {
+        var (x0, y0, x1, y1) = rect is null ? Bounds(frame, region) : Bounds(frame, rect);
+        if (x1 - x0 < 24 || y1 - y0 < 24) step = 1;
+        step = Math.Max(1, step);
+
+        var bins = new (double W, long R, long G, long B, long N)[12];
+        long r = 0, g = 0, b = 0, n = 0, fr = 0, fg = 0, fb = 0, fn = 0;
+        for (var y = y0; y < y1; y += step)
+        {
+            var row = y * frame.Stride;
+            for (var x = x0; x < x1; x += step)
+            {
+                var i = row + x * 4;
+                int pb = frame.Bgra[i], pg = frame.Bgra[i + 1], pr = frame.Bgra[i + 2];
+                fr += pr; fg += pg; fb += pb; fn++;
+                var max = Math.Max(pr, Math.Max(pg, pb));
+                var min = Math.Min(pr, Math.Min(pg, pb));
+                var sat = max == 0 ? 0 : (max - min) / (double)max;
+                if (sat < minSaturation) continue;
+
+                r += pr; g += pg; b += pb; n++;
+                if (mode == ZoneColorMode.Dominant && max > min)
+                {
+                    var bin = HueBin(pr, pg, pb, max, min);
+                    ref var s = ref bins[bin];
+                    s.W += sat * (max / 255.0);
+                    s.R += pr; s.G += pg; s.B += pb; s.N++;
+                }
+            }
+        }
+
+        if (mode == ZoneColorMode.Dominant)
+        {
+            var best = 0;
+            for (var k = 1; k < bins.Length; k++) if (bins[k].W > bins[best].W) best = k;
+            var s = bins[best];
+            if (s.N > 0) return new RgbColor((byte)(s.R / s.N), (byte)(s.G / s.N), (byte)(s.B / s.N));
+        }
+        if (n > 0) return new RgbColor((byte)(r / n), (byte)(g / n), (byte)(b / n));
+        return fn == 0 ? default : new RgbColor((byte)(fr / fn), (byte)(fg / fn), (byte)(fb / fn));
+    }
+
+    private static int HueBin(int r, int g, int b, int max, int min)
+    {
+        double d = max - min, h;
+        if (max == r) h = ((g - b) / d) % 6;
+        else if (max == g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        if (h < 0) h += 6;
+        return Math.Min(11, (int)(h * 2));
+    }
+
+    private static (int, int, int, int) Bounds(ScreenFrame f, NormalizedRect rect)
+    {
+        var q = rect.Clamped();
+        var x0 = Math.Min(f.Width - 1, (int)Math.Floor(q.X * f.Width));
+        var y0 = Math.Min(f.Height - 1, (int)Math.Floor(q.Y * f.Height));
+        var x1 = Math.Clamp((int)Math.Ceiling((q.X + q.Width) * f.Width), x0 + 1, f.Width);
+        var y1 = Math.Clamp((int)Math.Ceiling((q.Y + q.Height) * f.Height), y0 + 1, f.Height);
+        return (x0, y0, x1, y1);
+    }
+
     private static (int, int, int, int) Bounds(ScreenFrame f, ScreenRegion region) => region switch
     {
         ScreenRegion.Top => (0, 0, f.Width, Math.Max(1, f.Height / 4)),
@@ -66,7 +160,7 @@ public static class ColorAnalyzer
     };
 }
 
-public sealed record AmbilightZone(ScreenRegion Region, IColorSink Sink);
+public sealed record AmbilightZone(ScreenRegion Region, IColorSink Sink, NormalizedRect? Rect = null, ZoneColorMode Mode = ZoneColorMode.Average, double MinSaturation = 0);
 
 public sealed record AmbilightSettings
 {
@@ -78,6 +172,9 @@ public sealed record AmbilightSettings
     /// <summary>Colour changes below this per-channel distance are not sent (saves network).</summary>
     public int MinChange { get; init; } = 6;
     public int SampleStep { get; init; } = 8;
+
+    /// <summary>Monitor index to capture; negative = primary.</summary>
+    public int Monitor { get; init; } = -1;
 
     /// <summary>Color saturation factor: 1 = unchanged, above 1 = more vivid, below 1 = paler.</summary>
     public double Saturation { get; init; } = 1.0;
@@ -91,6 +188,7 @@ public sealed class AmbilightEngine
 
     public async Task RunAsync(AmbilightSettings settings, IReadOnlyList<AmbilightZone> zones, CancellationToken ct)
     {
+        _capture.SelectMonitor(settings.Monitor);
         var smoothed = new (double R, double G, double B)?[zones.Count];
         var sent = new RgbColor?[zones.Count];
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1.0 / Math.Clamp(settings.TargetFps, 1, 60)));
@@ -102,7 +200,8 @@ public sealed class AmbilightEngine
 
             for (var i = 0; i < zones.Count; i++)
             {
-                var raw = ColorAnalyzer.Average(frame, zones[i].Region, settings.SampleStep);
+                var z = zones[i];
+                var raw = ColorAnalyzer.Sample(frame, z.Region, z.Rect, z.Mode, z.MinSaturation, settings.SampleStep);
                 var a = Math.Clamp(settings.Smoothing, 0, 0.95);
                 var prev = smoothed[i] ?? (raw.R, raw.G, raw.B);
                 var cur = (R: prev.R * a + raw.R * (1 - a), G: prev.G * a + raw.G * (1 - a), B: prev.B * a + raw.B * (1 - a));

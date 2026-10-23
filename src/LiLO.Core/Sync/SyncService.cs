@@ -12,7 +12,7 @@ namespace LiLO.Core.Sync;
 public enum SyncKind { Ambilight, Audio }
 
 /// <summary>Ambilight region choice. Zones assigns lamps in order: left, right, top, bottom.</summary>
-public enum AmbilightArea { Full, Top, Bottom, Left, Right, Zones }
+public enum AmbilightArea { Full, Top, Bottom, Left, Right, Zones, Custom }
 
 public sealed record SyncSettings
 {
@@ -22,6 +22,14 @@ public sealed record SyncSettings
     public int Brightness { get; init; } = 100;
 
     public AmbilightArea Area { get; init; } = AmbilightArea.Full;
+
+    /// <summary>Monitor index to capture; negative = primary.</summary>
+    public int Monitor { get; init; } = -1;
+    /// <summary>Free rectangle used when <see cref="Area"/> is Custom.</summary>
+    public NormalizedRect CustomRect { get; init; } = NormalizedRect.Full;
+    public ZoneColorMode ColorMode { get; init; } = ZoneColorMode.Average;
+    /// <summary>Ignore pixels less saturated than this (0..1), e.g. grey UI around a team color.</summary>
+    public double MinSaturation { get; init; }
     public int Fps { get; init; } = 15;
     public double Smoothing { get; init; } = 0.5;
     /// <summary>Gaming mode: 30 FPS with minimal smoothing.</summary>
@@ -147,6 +155,7 @@ public sealed class SyncService
                     MinChange = 4,
                     SampleStep = 2,
                     Saturation = s.Saturation,
+                    Monitor = s.Monitor,
                 };
                 await new AmbilightEngine(_capture).RunAsync(settings, BuildZones(s, channels), ct).ConfigureAwait(false);
             }
@@ -192,10 +201,10 @@ public sealed class SyncService
                 AmbilightArea.Right => ScreenRegion.Right,
                 _ => ScreenRegion.Full,
             };
-            return channels.Select(c => new AmbilightZone(region, c)).ToList();
+            return channels.Select(c => new AmbilightZone(region, c, s.Area == AmbilightArea.Custom ? s.CustomRect : null, s.ColorMode, s.MinSaturation)).ToList();
         }
         ScreenRegion[] order = [ScreenRegion.Left, ScreenRegion.Right, ScreenRegion.Top, ScreenRegion.Bottom];
-        return channels.Select((c, i) => new AmbilightZone(i < order.Length ? order[i] : ScreenRegion.Full, c)).ToList();
+        return channels.Select((c, i) => new AmbilightZone(i < order.Length ? order[i] : ScreenRegion.Full, c, null, s.ColorMode, s.MinSaturation)).ToList();
     }
 
     private async Task CleanupAsync(List<MusicChannel> channels, List<(ILightDevice Device, LightState State)> saved)
