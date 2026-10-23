@@ -61,6 +61,6 @@ public sealed class DialogService : IDialogService
     }
 
     public bool Confirm(string message) =>
-        MessageBox.Show(Owner, message, "Yeelight Control", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        MessageBox.Show(Owner, message, "LiLO", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 }
 

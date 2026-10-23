@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using Yeelight.Core.Devices;
@@ -156,5 +156,5 @@ public partial class RuleEditWindow : Window
         DialogResult = true;
     }
 
-    private void Warn(string message) => MessageBox.Show(this, message, "Yeelight Control");
+    private void Warn(string message) => MessageBox.Show(this, message, "LiLO");
 }

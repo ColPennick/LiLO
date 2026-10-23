@@ -28,6 +28,7 @@ public sealed record SyncSettings
     public bool Gaming { get; init; }
 
     public AudioSourceKind AudioSource { get; init; } = AudioSourceKind.Loopback;
+    public string AudioApp { get; init; } = "";
     public AudioVisualMode AudioMode { get; init; } = AudioVisualMode.Spectrum;
     public double Sensitivity { get; init; } = 1.0;
 }
@@ -138,7 +139,7 @@ public sealed class SyncService
             }
             else
             {
-                await using var source = new NAudioSource(s.AudioSource);
+                await using IAudioSource source = s.AudioSource == AudioSourceKind.Application ? new ProcessLoopbackSource(s.AudioApp) : new NAudioSource(s.AudioSource);
                 var settings = new AudioVisualizerSettings { Mode = s.AudioMode, Sensitivity = s.Sensitivity };
                 await new AudioVisualizer(source).RunAsync(settings, channels, ct).ConfigureAwait(false);
             }

@@ -4,7 +4,7 @@ using NAudio.Wave;
 
 namespace Yeelight.Core.Audio;
 
-public enum AudioSourceKind { Loopback, Microphone }
+public enum AudioSourceKind { Loopback, Microphone, Application }
 
 /// <summary>Captures Windows loopback (everything you hear) or the default microphone via WASAPI.</summary>
 public sealed class NAudioSource : IAudioSource

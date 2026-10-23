@@ -1,4 +1,4 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Windows.Forms;
 using Yeelight.App.ViewModels;
 
@@ -8,6 +8,12 @@ namespace Yeelight.App.Services;
 public sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon _icon;
+
+    private static Icon LoadIcon()
+    {
+        var info = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+        return info is null ? SystemIcons.Application : new Icon(info.Stream, SystemInformation.SmallIconSize);
+    }
 
     public TrayIcon(MainWindow window, MainViewModel vm)
     {
@@ -24,8 +30,8 @@ public sealed class TrayIcon : IDisposable
 
         _icon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
-            Text = "Yeelight Control",
+            Icon = LoadIcon(),
+            Text = "LiLO",
             ContextMenuStrip = menu,
             Visible = true,
         };

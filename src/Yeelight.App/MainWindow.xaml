@@ -1,8 +1,12 @@
-<Window x:Class="Yeelight.App.MainWindow"
+﻿<Window x:Class="Yeelight.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:Yeelight.App.Views"
-        Title="Yeelight Control" Height="680" Width="760" MinWidth="560">
+        xmlns:services="clr-namespace:Yeelight.App.Services"
+        Icon="Assets/app.ico" Title="LiLO" Height="680" Width="760" MinWidth="560">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -174,7 +178,7 @@
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid.Resources>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="VerticalAlignment" Value="Center" /></Style>
@@ -194,21 +198,27 @@
                         <ComboBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding AudioSources}" DisplayMemberPath="Label" SelectedValuePath="Kind"
                                   SelectedValue="{Binding SyncAudioSource}" IsEnabled="{Binding SyncIdle}" />
 
-                        <TextBlock Grid.Row="3" Text="Helligkeit" />
-                        <Slider Grid.Row="3" Grid.Column="1" Minimum="1" Maximum="100" Value="{Binding SyncBrightness}" IsEnabled="{Binding SyncIdle}" />
-                        <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding SyncBrightness, StringFormat={}{0} %}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Row="3" Text="Anwendung" Visibility="{Binding SyncAppSelected, Converter={StaticResource BoolToVis}}" />
+                        <DockPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Visibility="{Binding SyncAppSelected, Converter={StaticResource BoolToVis}}">
+                            <Button DockPanel.Dock="Right" Content="Aktualisieren" Margin="8,4,0,4" Padding="10,3" Command="{Binding RefreshAudioAppsCommand}" IsEnabled="{Binding SyncIdle}" />
+                            <ComboBox ItemsSource="{Binding AudioApps}" DisplayMemberPath="Display" SelectedValuePath="ProcessName"
+                                      SelectedValue="{Binding SyncAudioApp}" IsEnabled="{Binding SyncIdle}" />
+                        </DockPanel>
+                        <TextBlock Grid.Row="4" Text="Helligkeit" />
+                        <Slider Grid.Row="4" Grid.Column="1" Minimum="1" Maximum="100" Value="{Binding SyncBrightness}" IsEnabled="{Binding SyncIdle}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding SyncBrightness, StringFormat={}{0} %}" HorizontalAlignment="Right" />
 
-                        <TextBlock Grid.Row="4" Text="Bilder pro Sekunde" />
-                        <Slider Grid.Row="4" Grid.Column="1" Minimum="5" Maximum="30" Value="{Binding SyncFps}" IsSnapToTickEnabled="True" TickFrequency="1" IsEnabled="{Binding SyncIdle}" />
-                        <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding SyncFps}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Row="5" Text="Bilder pro Sekunde" />
+                        <Slider Grid.Row="5" Grid.Column="1" Minimum="5" Maximum="30" Value="{Binding SyncFps}" IsSnapToTickEnabled="True" TickFrequency="1" IsEnabled="{Binding SyncIdle}" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding SyncFps}" HorizontalAlignment="Right" />
 
-                        <TextBlock Grid.Row="5" Text="Glättung (Ambilight)" />
-                        <Slider Grid.Row="5" Grid.Column="1" Minimum="0" Maximum="90" Value="{Binding SyncSmoothing}" IsEnabled="{Binding SyncIdle}" />
-                        <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding SyncSmoothing, StringFormat={}{0:0} %}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Row="6" Text="Glättung (Ambilight)" />
+                        <Slider Grid.Row="6" Grid.Column="1" Minimum="0" Maximum="90" Value="{Binding SyncSmoothing}" IsEnabled="{Binding SyncIdle}" />
+                        <TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding SyncSmoothing, StringFormat={}{0:0} %}" HorizontalAlignment="Right" />
 
-                        <TextBlock Grid.Row="6" Text="Empfindlichkeit (Musik)" />
-                        <Slider Grid.Row="6" Grid.Column="1" Minimum="0.3" Maximum="4" Value="{Binding SyncSensitivity}" IsEnabled="{Binding SyncIdle}" />
-                        <TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding SyncSensitivity, StringFormat={}{0:0.0}×}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Row="7" Text="Empfindlichkeit (Musik)" />
+                        <Slider Grid.Row="7" Grid.Column="1" Minimum="0.3" Maximum="4" Value="{Binding SyncSensitivity}" IsEnabled="{Binding SyncIdle}" />
+                        <TextBlock Grid.Row="7" Grid.Column="2" Text="{Binding SyncSensitivity, StringFormat={}{0:0.0}×}" HorizontalAlignment="Right" />
                     </Grid>
 
                     <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
@@ -281,7 +291,56 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </DockPanel>
-            </TabItem>        </TabControl>
+            </TabItem>
+            <TabItem Header="Info">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{x:Static services:AboutInfo.Instance}">
+                    <StackPanel Margin="0,12,12,12" MaxWidth="680" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="Assets/app.png" Width="96" Height="96" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Product}" FontSize="26" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Version, StringFormat=Version {0}}" Margin="0,2,0,0" />
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" MaxWidth="520" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <TextBlock Text="Entwicklung" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,4" />
+                        <TextBlock Text="{Binding Developer, StringFormat=Entwicklerin: {0}}" />
+                        <TextBlock Text="{Binding Copyright}" />
+
+                        <TextBlock Text="System" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,4" />
+                        <TextBlock Text="{Binding Runtime, StringFormat=Laufzeit: {0}}" />
+                        <TextBlock Text="{Binding OperatingSystem, StringFormat=Betriebssystem: {0}}" />
+                        <TextBlock Text="{Binding Process, StringFormat=Prozess: {0}}" />
+
+                        <TextBlock Text="Verwendete Technologien &amp; Lizenzen" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,4" />
+                        <ItemsControl ItemsSource="{Binding Components}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="250" />
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Version}" />
+                                        <TextBlock Grid.Column="2" TextWrapping="Wrap">
+                                            <Run Text="{Binding License, Mode=OneWay}" />
+                                            <Hyperlink NavigateUri="{Binding Url}" RequestNavigate="Link_Navigate">Link</Hyperlink>
+                                        </TextBlock>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   Text="Die genannten Open-Source-Komponenten stehen unter der MIT-Lizenz: Die Nutzung, Kopie und Weitergabe ist unter Beibehaltung des jeweiligen Urheberrechtsvermerks gestattet; die Software wird ohne jegliche Gewährleistung bereitgestellt. Die vollständigen Lizenztexte stehen in den verlinkten Repositories." />
+                        <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Text="{Binding Disclaimer}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
 
         <TextBlock Grid.Row="2" Text="{Binding StatusText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,8,0,0" />
     </Grid>

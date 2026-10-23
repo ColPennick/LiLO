@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Yeelight.App.Services;
@@ -27,7 +27,7 @@ public partial class App : Application
         _singleInstance = new Mutex(true, "YeelightControl.SingleInstance", out var isFirst);
         if (!isFirst)
         {
-            MessageBox.Show("Yeelight Control l�uft bereits (siehe Infobereich der Taskleiste).", "Yeelight Control");
+            MessageBox.Show("LiLO läuft bereits (siehe Infobereich der Taskleiste).", "LiLO");
             Shutdown();
             return;
         }

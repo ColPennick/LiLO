@@ -17,6 +17,13 @@ public partial class MainWindow : Window
         DataContext = ViewModel = viewModel;
     }
 
+    private void Link_Navigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception) { }
+        e.Handled = true;
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!AllowClose)

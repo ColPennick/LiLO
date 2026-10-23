@@ -29,7 +29,31 @@ public sealed partial class MainViewModel
     ];
 
     public IReadOnlyList<AudioSourceChoice> AudioSources { get; } =
-        [new(AudioSourceKind.Loopback, "Windows-Wiedergabe (Spotify, YouTube, Spiele, Discord …)"), new(AudioSourceKind.Microphone, "Mikrofon")];
+        [new(AudioSourceKind.Loopback, "Windows-Wiedergabe (Spotify, YouTube, Spiele, Discord …)"), new(AudioSourceKind.Microphone, "Mikrofon"), new(AudioSourceKind.Application, "Benutzerdefinierte Anwendung …")];
+
+    public ObservableCollection<Yeelight.Core.Audio.AudioApplication> AudioApps { get; } = new();
+
+    [ObservableProperty] private string _syncAudioApp = "";
+
+    public bool SyncAppSelected => SyncAudioSource == AudioSourceKind.Application;
+
+    partial void OnSyncAudioSourceChanged(AudioSourceKind value)
+    {
+        OnPropertyChanged(nameof(SyncAppSelected));
+        if (value == AudioSourceKind.Application) RefreshAudioApps();
+    }
+
+    [RelayCommand]
+    private void RefreshAudioApps()
+    {
+        var keep = SyncAudioApp;
+        var apps = Yeelight.Core.Audio.AudioApplications.List().ToList();
+        if (!string.IsNullOrEmpty(keep) && apps.All(a => !a.ProcessName.Equals(keep, StringComparison.OrdinalIgnoreCase)))
+            apps.Insert(0, new(keep, $"{keep} (läuft nicht)", false));
+        AudioApps.Clear();
+        foreach (var a in apps) AudioApps.Add(a);
+        SyncAudioApp = keep;
+    }
 
     public ObservableCollection<LampChoice> SyncLamps { get; } = new();
 
@@ -53,6 +77,7 @@ public sealed partial class MainViewModel
         SyncSmoothing = s.Smoothing * 100;
         SyncSensitivity = s.Sensitivity;
         SyncBrightness = s.Brightness;
+        SyncAudioApp = s.AudioApp;
         SyncAudioSource = s.AudioSource;
         SyncMode = s.Kind == SyncKind.Audio
             ? s.AudioMode switch { AudioVisualMode.Level => "audio-level", AudioVisualMode.Beat => "audio-beat", _ => "audio-spectrum" }
@@ -95,6 +120,7 @@ public sealed partial class MainViewModel
             Fps = SyncFps,
             Smoothing = SyncSmoothing / 100,
             AudioSource = SyncAudioSource,
+            AudioApp = SyncAudioApp ?? "",
             AudioMode = SyncMode switch { "audio-level" => AudioVisualMode.Level, "audio-beat" => AudioVisualMode.Beat, _ => AudioVisualMode.Spectrum },
             Sensitivity = SyncSensitivity,
         };
@@ -105,6 +131,11 @@ public sealed partial class MainViewModel
     {
         try
         {
+            if (SyncMode.StartsWith("audio") && SyncAudioSource == AudioSourceKind.Application && string.IsNullOrEmpty(SyncAudioApp))
+            {
+                SyncStatus = "Bitte zuerst eine Anwendung auswählen.";
+                return;
+            }
             SyncStatus = "Starte …";
             var settings = BuildSyncSettings();
             await _config.UpdateAsync(c => c.Settings = c.Settings with { Sync = settings });
