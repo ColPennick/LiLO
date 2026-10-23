@@ -1,4 +1,6 @@
+using Yeelight.App.Services;
 using Yeelight.Core.Devices;
+using Yeelight.Core.Presets;
 
 namespace Yeelight.App.ViewModels;
 
@@ -6,7 +8,7 @@ public sealed class DeviceViewModel : LightControlViewModel, IDisposable
 {
     private readonly Action<DeviceState> _onState;
 
-    public DeviceViewModel(ILightDevice device)
+    public DeviceViewModel(ILightDevice device, PresetService presets, IDialogService dialogs) : base(presets, dialogs)
     {
         Device = device;
         _onState = s => App.Current.Dispatcher.Invoke(() => ApplyState(s));

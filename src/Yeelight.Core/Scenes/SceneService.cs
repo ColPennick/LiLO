@@ -78,7 +78,7 @@ public static class DeviceStateExtensions
     {
         Power = s.IsOn,
         Brightness = s.Brightness,
-        Rgb = s.ColorMode == ColorMode.Rgb ? s.Rgb : null,
-        ColorTemperature = s.ColorMode == ColorMode.Rgb ? null : s.ColorTemperature,
+        Rgb = s.ColorMode is ColorMode.Rgb or ColorMode.Hsv ? s.Rgb : null,
+        ColorTemperature = s.ColorMode is ColorMode.Rgb or ColorMode.Hsv ? null : s.ColorTemperature,
     };
 }

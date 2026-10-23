@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Yeelight.App.Services;
 using Yeelight.Core.Devices;
 using Yeelight.Core.Presets;
 
@@ -10,10 +12,19 @@ namespace Yeelight.App.ViewModels;
 public abstract partial class LightControlViewModel : ObservableObject
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(200);
+    private readonly PresetService _presetService;
+    private readonly IDialogService _dialogs;
     private CancellationTokenSource? _pending;
     private bool _suppress;
+    private bool _colorMode;
 
-    public IReadOnlyList<LightPreset> Presets => BuiltInPresets.All;
+    protected LightControlViewModel(PresetService presets, IDialogService dialogs)
+    {
+        _presetService = presets;
+        _dialogs = dialogs;
+    }
+
+    public ObservableCollection<LightPreset> Presets => _presetService.Items;
 
     [ObservableProperty] private bool _isOn;
     [ObservableProperty] private double _brightness = 100;
@@ -42,14 +53,42 @@ public abstract partial class LightControlViewModel : ObservableObject
 
     partial void OnIsOnChanged(bool value) => Send(d => d.SetPowerAsync(value, TimeSpan.FromMilliseconds(300)), immediate: true);
     partial void OnBrightnessChanged(double value) => Send(d => d.SetBrightnessAsync((int)value, TimeSpan.FromMilliseconds(200)));
-    partial void OnKelvinChanged(double value) => Send(d => d.SetColorTemperatureAsync((int)value, TimeSpan.FromMilliseconds(200)));
+    partial void OnKelvinChanged(double value)
+    {
+        if (!_suppress) _colorMode = false;
+        Send(d => d.SetColorTemperatureAsync((int)value, TimeSpan.FromMilliseconds(200)));
+    }
+
     partial void OnHueChanged(double value) => SendHsv();
     partial void OnSaturationChanged(double value) => SendHsv();
 
     private void SendHsv()
     {
+        if (!_suppress) _colorMode = true;
         var (h, s) = ((int)Hue, (int)Saturation);
         Send(d => d.SetHsvAsync(h, s, TimeSpan.FromMilliseconds(200)));
+    }
+
+    [RelayCommand]
+    private async Task SavePresetAsync()
+    {
+        var name = _dialogs.Prompt("Preset speichern", "Name des Presets (aktuelle Einstellung)");
+        if (name is null) return;
+        var state = new LightState
+        {
+            Power = true,
+            Brightness = (int)Brightness,
+            Rgb = _colorMode ? RgbColor.FromHsv(Hue, Saturation, 100) : null,
+            ColorTemperature = _colorMode ? null : (int)Kelvin,
+        };
+        await _presetService.SaveAsync(new LightPreset(name, state));
+    }
+
+    [RelayCommand]
+    private async Task DeletePresetAsync(LightPreset preset)
+    {
+        if (!preset.IsBuiltIn && _dialogs.Confirm($"Preset '{preset.Name}' löschen?"))
+            await _presetService.DeleteAsync(preset);
     }
 
     [RelayCommand]
@@ -59,6 +98,7 @@ public abstract partial class LightControlViewModel : ObservableObject
         var color = new RgbColor(p[0], p[1], p[2]);
         var (h, s, _) = color.ToHsv();
         Quiet(() => { Hue = h; Saturation = s; IsOn = true; });
+        _colorMode = true;
         Send(async d =>
         {
             await d.SetPowerAsync(true, TimeSpan.FromMilliseconds(200));
@@ -81,6 +121,7 @@ public abstract partial class LightControlViewModel : ObservableObject
                 Saturation = hsv.Saturation;
             }
         });
+        _colorMode = preset.State.Rgb is not null;
         Send(d => d.ApplyAsync(preset.State, TimeSpan.FromMilliseconds(400)), immediate: true);
     }
 
@@ -90,7 +131,12 @@ public abstract partial class LightControlViewModel : ObservableObject
         IsOn = s.IsOn;
         Brightness = s.Brightness;
         if (s.ColorTemperature > 0) Kelvin = s.ColorTemperature;
-        if (s.ColorMode is ColorMode.Rgb or ColorMode.Hsv) (Hue, Saturation) = (s.Hue, s.Saturation);
+        _colorMode = s.ColorMode is ColorMode.Rgb or ColorMode.Hsv;
+        if (_colorMode)
+        {
+            var (h, sat, _) = s.Rgb.ToHsv();
+            (Hue, Saturation) = (h, sat);
+        }
     });
 
     protected void Quiet(Action change)

@@ -9,6 +9,19 @@ public readonly record struct RgbColor(byte R, byte G, byte B)
     public static RgbColor FromInt(int value) =>
         new((byte)((value >> 16) & 0xFF), (byte)((value >> 8) & 0xFF), (byte)(value & 0xFF));
 
+    public string ToHex() => $"#{R:X2}{G:X2}{B:X2}";
+
+    public static bool TryParseHex(string? text, out RgbColor color)
+    {
+        color = default;
+        var t = text?.Trim().TrimStart('#');
+        if (t is not { Length: 6 } ||
+            !int.TryParse(t, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var v))
+            return false;
+        color = FromInt(v);
+        return true;
+    }
+
     /// <summary>Hue 0-359, saturation 0-100, value 0-100.</summary>
     public (int Hue, int Saturation, int Value) ToHsv()
     {

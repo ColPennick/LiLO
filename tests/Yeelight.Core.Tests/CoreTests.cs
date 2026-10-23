@@ -226,3 +226,36 @@ public class AnalysisTests
         Assert.True(d.Process(0.8, t.AddMilliseconds(50)));
     }
 }
+
+public class SceneAndFlowTests
+{
+    [Fact]
+    public void HsvModeSceneKeepsColorInsteadOfFallingBackToWhite()
+    {
+        var state = new DeviceState(true, 80, ColorMode.Hsv, 4000, new RgbColor(255, 100, 180), 330, 60);
+        var light = Yeelight.Core.Scenes.DeviceStateExtensions.ToLightState(state);
+        Assert.Equal(new RgbColor(255, 100, 180), light.Rgb);
+        Assert.Null(light.ColorTemperature);
+    }
+
+    [Fact]
+    public void FlowExpressionIsBuiltAsLampExpects()
+    {
+        var flow = new ColorFlow
+        {
+            Name = "t",
+            Repeat = 2,
+            Steps = [FlowStep.Color(1000, new RgbColor(255, 0, 0), 100), FlowStep.White(10, 2700), FlowStep.Pause(500)],
+        };
+        Assert.Equal("1000,1,16711680,100,50,2,2700,-1,500,7,0,0", flow.ToExpression());
+        Assert.Equal(6, flow.TotalCount);
+    }
+
+    [Fact]
+    public void HexColorRoundTrips()
+    {
+        Assert.True(RgbColor.TryParseHex("#FF8000", out var c));
+        Assert.Equal("#FF8000", c.ToHex());
+        Assert.False(RgbColor.TryParseHex("xyz", out _));
+    }
+}

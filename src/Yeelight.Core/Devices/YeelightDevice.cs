@@ -1,3 +1,4 @@
+using Yeelight.Core.Effects;
 using Yeelight.Core.Protocol;
 
 namespace Yeelight.Core.Devices;
@@ -13,6 +14,8 @@ public interface ILightDevice : IAsyncDisposable
     Task SetRgbAsync(RgbColor color, TimeSpan? transition = null, CancellationToken ct = default);
     Task SetHsvAsync(int hue, int saturation, TimeSpan? transition = null, CancellationToken ct = default);
     Task ApplyAsync(LightState state, TimeSpan? transition = null, CancellationToken ct = default);
+    Task StartFlowAsync(ColorFlow flow, CancellationToken ct = default);
+    Task StopFlowAsync(CancellationToken ct = default);
 }
 
 public sealed class YeelightDevice : ILightDevice
@@ -69,6 +72,16 @@ public sealed class YeelightDevice : ILightDevice
         else if (state.ColorTemperature is { } kelvin) await SetColorTemperatureAsync(kelvin, transition, ct).ConfigureAwait(false);
         if (state.Brightness is { } b) await SetBrightnessAsync(b, transition, ct).ConfigureAwait(false);
     }
+
+    public async Task StartFlowAsync(ColorFlow flow, CancellationToken ct = default)
+    {
+        if (flow.Steps.Count == 0) throw new ArgumentException("Animation has no steps", nameof(flow));
+        // start_cf only runs while the lamp is on.
+        await SetPowerAsync(true, null, ct).ConfigureAwait(false);
+        await Send("start_cf", [flow.TotalCount, (int)flow.EndAction, flow.ToExpression()], ct).ConfigureAwait(false);
+    }
+
+    public Task StopFlowAsync(CancellationToken ct = default) => Send("stop_cf", [], ct);
 
     private async Task Send(string method, object[] args, CancellationToken ct)
     {

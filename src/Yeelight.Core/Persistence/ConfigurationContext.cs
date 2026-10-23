@@ -34,6 +34,8 @@ public sealed class ConfigurationContext
                 Scenes = new(_current.Scenes),
                 ScheduleRules = new(_current.ScheduleRules),
                 TriggerRules = new(_current.TriggerRules),
+                UserPresets = new(_current.UserPresets),
+                Flows = new(_current.Flows),
             };
             mutate(next);
             await _store.SaveAsync(next, ct).ConfigureAwait(false);

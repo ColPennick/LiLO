@@ -4,9 +4,14 @@ using CommunityToolkit.Mvvm.Input;
 using Yeelight.App.Services;
 using Yeelight.Core.Devices;
 using Yeelight.Core.Discovery;
+using Yeelight.Core.Effects;
+using Yeelight.Core.Persistence;
+using Yeelight.Core.Presets;
 using Yeelight.Core.Scenes;
 
 namespace Yeelight.App.ViewModels;
+
+public sealed record ThemeChoice(string Key, string Display);
 
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -14,14 +19,89 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IDeviceDiscovery _discovery;
     private readonly ISceneService _scenes;
     private readonly IDialogService _dialogs;
+    private readonly AnimationService _animations;
+    private readonly ConfigurationContext _config;
 
-    public MainViewModel(IDeviceRegistry registry, IDeviceDiscovery discovery, ISceneService scenes, IDialogService dialogs)
+    public MainViewModel(IDeviceRegistry registry, IDeviceDiscovery discovery, ISceneService scenes, IDialogService dialogs,
+        PresetService presets, AnimationService animations, ConfigurationContext config)
     {
         _registry = registry;
         _discovery = discovery;
         _scenes = scenes;
         _dialogs = dialogs;
+        _presets = presets;
+        _animations = animations;
+        _config = config;
+        _theme = config.Current.Settings.Theme;
     }
+
+    private readonly PresetService _presets;
+
+    public ObservableCollection<ColorFlow> Animations => _animations.Items;
+    public IReadOnlyList<ThemeChoice> Themes { get; } =
+        [new("System", "System"), new("Light", "Hell"), new("Dark", "Dunkel")];
+
+    [ObservableProperty] private string _theme;
+
+    partial void OnThemeChanged(string value)
+    {
+        ThemeService.Apply(value);
+        _ = _config.UpdateAsync(c => c.Settings = c.Settings with { Theme = value });
+    }
+
+    [RelayCommand]
+    private async Task NewAnimationAsync()
+    {
+        if (_dialogs.EditFlow(null) is { } flow) await SaveAnimationAsync(flow);
+    }
+
+    [RelayCommand]
+    private async Task EditAnimationAsync(ColorFlow flow)
+    {
+        if (_dialogs.EditFlow(flow) is not { } edited) return;
+        // Built-in animations are copied under their (possibly changed) name instead of being overwritten.
+        if (flow.IsBuiltIn && edited.Name == flow.Name) edited = edited with { Name = flow.Name + " (Kopie)" };
+        else if (!flow.IsBuiltIn && edited.Name != flow.Name) await _animations.DeleteAsync(flow);
+        await SaveAnimationAsync(edited);
+    }
+
+    private async Task SaveAnimationAsync(ColorFlow flow)
+    {
+        await _animations.SaveAsync(flow);
+        StatusText = $"Animation '{flow.Name}' gespeichert.";
+    }
+
+    [RelayCommand]
+    private async Task DeleteAnimationAsync(ColorFlow flow)
+    {
+        if (!flow.IsBuiltIn && _dialogs.Confirm($"Animation '{flow.Name}' löschen?")) await _animations.DeleteAsync(flow);
+    }
+
+    [RelayCommand]
+    private async Task StartAnimationAsync(ColorFlow flow)
+    {
+        try
+        {
+            await _animations.StartAsync(flow, AllDevices());
+            StatusText = $"Animation '{flow.Name}' läuft.";
+        }
+        catch (Exception ex) { StatusText = $"Animation fehlgeschlagen: {ex.Message}"; }
+    }
+
+    [RelayCommand]
+    private async Task StopAnimationAsync()
+    {
+        try
+        {
+            await _animations.StopAsync(AllDevices());
+            await Task.WhenAll(Devices.Select(d => d.RefreshAsync()));
+            StatusText = "Animation gestoppt.";
+        }
+        catch (Exception ex) { StatusText = $"Stoppen fehlgeschlagen: {ex.Message}"; }
+    }
+
+    private List<ILightDevice> AllDevices() =>
+        _registry.Devices.Select(i => _registry.GetDevice(i.Id)).OfType<ILightDevice>().ToList();
 
     public ObservableCollection<DeviceViewModel> Devices { get; } = new();
     public ObservableCollection<GroupViewModel> Groups { get; } = new();
@@ -46,7 +126,7 @@ public sealed partial class MainViewModel : ObservableObject
                 existing.Remove(info.Id);
             else
             {
-                vm = new DeviceViewModel(device);
+                vm = new DeviceViewModel(device, _presets, _dialogs);
                 added.Add(vm);
             }
             fresh.Add(vm);
@@ -57,7 +137,7 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var d in fresh) Devices.Add(d);
 
         Groups.Clear();
-        foreach (var g in _registry.Groups) Groups.Add(new GroupViewModel(g, _registry));
+        foreach (var g in _registry.Groups) Groups.Add(new GroupViewModel(g, _registry, _presets, _dialogs));
 
         Scenes.Clear();
         foreach (var s in _scenes.Scenes) Scenes.Add(s);

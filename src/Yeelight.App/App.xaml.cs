@@ -7,6 +7,7 @@ using Yeelight.Core.Devices;
 using Yeelight.Core.Discovery;
 using Yeelight.Core.Effects;
 using Yeelight.Core.Persistence;
+using Yeelight.Core.Presets;
 using Yeelight.Core.Scenes;
 using Yeelight.Core.Scheduling;
 using Yeelight.Core.Triggers;
@@ -35,6 +36,8 @@ public partial class App : Application
                 s.AddSingleton<IActionExecutor, ActionExecutor>();
                 s.AddSingleton<ITriggerSource, NetworkAvailabilityTriggerSource>();
                 s.AddSingleton<SchedulerService>();
+                s.AddSingleton<PresetService>();
+                s.AddSingleton<AnimationService>();
                 s.AddSingleton<TriggerEngine>();
                 s.AddHostedService<BackgroundRunner>();
                 s.AddSingleton<IDialogService, DialogService>();
@@ -44,6 +47,7 @@ public partial class App : Application
             .Build();
 
         await _host.Services.GetRequiredService<ConfigurationContext>().LoadAsync();
+        ThemeService.Apply(_host.Services.GetRequiredService<ConfigurationContext>().Current.Settings.Theme);
         await _host.StartAsync();
 
         var window = _host.Services.GetRequiredService<MainWindow>();

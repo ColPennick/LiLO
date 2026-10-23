@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Yeelight.Core.Devices;
+using Yeelight.Core.Effects;
+using Yeelight.Core.Presets;
 using Yeelight.Core.Scenes;
 using Yeelight.Core.Scheduling;
 using Yeelight.Core.Triggers;
@@ -15,6 +17,15 @@ public sealed record AppConfiguration
     public List<Scene> Scenes { get; init; } = new();
     public List<ScheduleRule> ScheduleRules { get; init; } = new();
     public List<TriggerRule> TriggerRules { get; init; } = new();
+    public List<LightPreset> UserPresets { get; init; } = new();
+    public List<ColorFlow> Flows { get; init; } = new();
+    public AppSettings Settings { get; set; } = new();
+}
+
+public sealed record AppSettings
+{
+    /// <summary>System, Light or Dark.</summary>
+    public string Theme { get; init; } = "System";
 }
 
 public interface IConfigurationStore

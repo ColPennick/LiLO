@@ -1,4 +1,6 @@
+using Yeelight.App.Services;
 using Yeelight.Core.Devices;
+using Yeelight.Core.Presets;
 
 namespace Yeelight.App.ViewModels;
 
@@ -6,7 +8,8 @@ public sealed class GroupViewModel : LightControlViewModel
 {
     private readonly IDeviceRegistry _registry;
 
-    public GroupViewModel(DeviceGroup group, IDeviceRegistry registry)
+    public GroupViewModel(DeviceGroup group, IDeviceRegistry registry, PresetService presets, IDialogService dialogs)
+        : base(presets, dialogs)
     {
         Group = group;
         _registry = registry;
