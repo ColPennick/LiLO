@@ -39,6 +39,7 @@ public sealed partial class MainViewModel : ObservableObject
         _theme = config.Current.Settings.Theme;
         _sync = sync;
         InitSync();
+        InitSettings();
     }
 
     private readonly PresetService _presets;

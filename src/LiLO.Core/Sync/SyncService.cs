@@ -31,7 +31,19 @@ public sealed record SyncSettings
     public string AudioApp { get; init; } = "";
     public AudioVisualMode AudioMode { get; init; } = AudioVisualMode.Spectrum;
     public double Sensitivity { get; init; } = 1.0;
+
+    /// <summary>Ambilight saturation factor (1 = unchanged).</summary>
+    public double Saturation { get; init; } = 1.0;
+
+    /// <summary>When true the mode uses the matching trio below instead of the built-in colors.</summary>
+    public bool CustomColors { get; init; }
+    public ColorTrio LevelColors { get; init; } = ColorTrio.LevelDefault;
+    public ColorTrio SpectrumColors { get; init; } = ColorTrio.SpectrumDefault;
+    public ColorTrio BeatColors { get; init; } = ColorTrio.BeatDefault;
 }
+
+/// <summary>A named, saved Ambilight/music configuration.</summary>
+public sealed record SyncProfile(string Name, SyncSettings Settings);
 
 /// <summary>
 /// Runs Ambilight or the audio visualizer over music-mode channels. Only one session at a time;
@@ -134,13 +146,24 @@ public sealed class SyncService
                     Smoothing = s.Gaming ? 0.1 : s.Smoothing,
                     MinChange = 4,
                     SampleStep = 2,
+                    Saturation = s.Saturation,
                 };
                 await new AmbilightEngine(_capture).RunAsync(settings, BuildZones(s, channels), ct).ConfigureAwait(false);
             }
             else
             {
                 await using IAudioSource source = s.AudioSource == AudioSourceKind.Application ? new ProcessLoopbackSource(s.AudioApp) : new NAudioSource(s.AudioSource);
-                var settings = new AudioVisualizerSettings { Mode = s.AudioMode, Sensitivity = s.Sensitivity };
+                var settings = new AudioVisualizerSettings
+                {
+                    Mode = s.AudioMode,
+                    Sensitivity = s.Sensitivity,
+                    Colors = !s.CustomColors ? null : s.AudioMode switch
+                    {
+                        AudioVisualMode.Level => s.LevelColors,
+                        AudioVisualMode.Beat => s.BeatColors,
+                        _ => s.SpectrumColors,
+                    },
+                };
                 await new AudioVisualizer(source).RunAsync(settings, channels, ct).ConfigureAwait(false);
             }
         }

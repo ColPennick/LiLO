@@ -18,6 +18,8 @@ public interface IDeviceRegistry
     Task RemoveAsync(string deviceId, CancellationToken ct = default);
     Task SaveGroupAsync(DeviceGroup group, CancellationToken ct = default);
     Task RemoveGroupAsync(string groupId, CancellationToken ct = default);
+    /// <summary>Drops cached live connections so changed hosts or removed devices are picked up (after an import).</summary>
+    Task ResetConnectionsAsync();
     ILightDevice? GetDevice(string deviceId);
     IReadOnlyList<ILightDevice> Resolve(DeviceTarget target);
 }
@@ -102,6 +104,17 @@ public sealed class DeviceRegistry : IDeviceRegistry
         ILightDevice? stale;
         lock (_gate) _live.Remove(id, out stale);
         if (stale is not null) await stale.DisposeAsync().ConfigureAwait(false);
+    }
+
+    public async Task ResetConnectionsAsync()
+    {
+        List<ILightDevice> stale;
+        lock (_gate)
+        {
+            stale = _live.Values.ToList();
+            _live.Clear();
+        }
+        foreach (var d in stale) await d.DisposeAsync().ConfigureAwait(false);
     }
 
     public static LightDeviceFactory DefaultFactory(YeelightConnectionOptions? options = null) =>

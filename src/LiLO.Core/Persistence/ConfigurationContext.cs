@@ -37,10 +37,24 @@ public sealed class ConfigurationContext
                 UserPresets = new(_current.UserPresets),
                 Flows = new(_current.Flows),
                 Gauges = new(_current.Gauges),
+                SyncProfiles = new(_current.SyncProfiles),
             };
             mutate(next);
             await _store.SaveAsync(next, ct).ConfigureAwait(false);
             _current = next;
+        }
+        finally { _gate.Release(); }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Replaces the whole configuration (import) and persists it.</summary>
+    public async Task ReplaceAsync(AppConfiguration configuration, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await _store.SaveAsync(configuration, ct).ConfigureAwait(false);
+            _current = configuration;
         }
         finally { _gate.Release(); }
         Changed?.Invoke();

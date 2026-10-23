@@ -3,9 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:LiLO.App.Views"
         xmlns:services="clr-namespace:LiLO.App.Services"
-        Icon="Assets/app.ico" Title="LiLO" Height="680" Width="760" MinWidth="560">
+        Icon="Assets/app.ico" Title="LiLO" Height="720" Width="1040" MinWidth="640">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <services:SwatchConverter x:Key="Swatch" />
+        <services:SceneSwatchConverter x:Key="SceneSwatches" />
     </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
@@ -14,19 +16,10 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <DockPanel Margin="0,0,0,12">
-            <CheckBox DockPanel.Dock="Right" Content="Mit Windows starten" VerticalAlignment="Center" Margin="8,0,0,0"
-                      IsChecked="{Binding Autostart}" />
-            <ComboBox DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="90" ItemsSource="{Binding Themes}"
-                      DisplayMemberPath="Display" SelectedValuePath="Key" SelectedValue="{Binding Theme}"
-                      ToolTip="Farbschema" />
-            <Button DockPanel.Dock="Right" Content="Alle aus" Padding="12,4" Margin="8,0,0,0" Command="{Binding AllOffCommand}" />
-            <Button DockPanel.Dock="Right" Content="Alle an" Padding="12,4" Margin="8,0,0,0" Command="{Binding AllOnCommand}" />
-            <Button DockPanel.Dock="Right" Content="Geräte suchen" Padding="12,4" Margin="8,0,0,0" Command="{Binding DiscoverCommand}" />
-            <Button DockPanel.Dock="Right" Content="Hinzufügen" Padding="12,4" Margin="8,0,0,0" Command="{Binding AddManualCommand}" />
-            <TextBox Text="{Binding ManualHost, UpdateSourceTrigger=PropertyChanged}" Padding="4"
-                     ToolTip="IP-Adresse der Lampe, z. B. 192.168.178.22" />
-        </DockPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,12">
+            <Button Content="Alle an" Padding="12,4" Command="{Binding AllOnCommand}" />
+            <Button Content="Alle aus" Padding="12,4" Margin="8,0,0,0" Command="{Binding AllOffCommand}" />
+        </StackPanel>
 
         <TabControl Grid.Row="1">
             <TabItem Header="Lampen">
@@ -37,9 +30,6 @@
                                 <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,8">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,6">
-                                            <Button DockPanel.Dock="Right" Content="Entfernen" Padding="8,2" Margin="6,0,0,0"
-                                                    Command="{Binding DataContext.RemoveDeviceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}" />
                                             <Button DockPanel.Dock="Right" Content="Umbenennen" Padding="8,2"
                                                     Command="{Binding DataContext.RenameDeviceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}" />
@@ -103,6 +93,12 @@
                                     <Button DockPanel.Dock="Right" Content="Laden" Padding="8,2"
                                             Command="{Binding DataContext.ApplySceneCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}" />
+                                    <ItemsControl ItemsSource="{Binding Converter={StaticResource SceneSwatches}}" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,10,0">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate><Border Width="16" Height="16" CornerRadius="8" Margin="0,0,3,0" BorderBrush="#888" BorderThickness="1" Background="{Binding}" /></DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </DataTemplate>
@@ -111,6 +107,34 @@
                 </DockPanel>
             </TabItem>
 
+            <TabItem Header="Profile">
+                <DockPanel Margin="0,8,0,0">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button Content="Neues Profil …" Padding="10,4" Margin="0,0,6,6" Command="{Binding NewProfileCommand}" />
+                        <Button Content="Bearbeiten …" Padding="10,4" Margin="0,0,6,6" Command="{Binding EditProfileCommand}" />
+                        <Button Content="Duplizieren" Padding="10,4" Margin="0,0,6,6" Command="{Binding DuplicateProfileCommand}" />
+                        <Button Content="Löschen" Padding="10,4" Margin="0,0,6,6" Command="{Binding DeleteProfileCommand}" />
+                        <Button Content="Auf alle Lampen anwenden" Padding="10,4" Margin="0,0,6,6" Command="{Binding ApplyProfileToAllCommand}" />
+                        <Button Content="Auswahl exportieren …" Padding="10,4" Margin="0,0,6,6" Command="{Binding ExportProfilesCommand}" CommandParameter="selected" />
+                        <Button Content="Alle exportieren …" Padding="10,4" Margin="0,0,6,6" Command="{Binding ExportProfilesCommand}" CommandParameter="all" />
+                        <Button Content="Importieren …" Padding="10,4" Margin="0,0,6,6" Command="{Binding ImportProfilesCommand}" />
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" Text="{Binding SettingsStatus}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" HorizontalContentAlignment="Stretch">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="2">
+                                    <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="13" Margin="0,0,10,0" BorderBrush="#888" BorderThickness="1"
+                                            Background="{Binding Converter={StaticResource Swatch}}" />
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                    <TextBlock Text="  (eingebaut)" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               Visibility="{Binding IsBuiltIn, Converter={StaticResource BoolToVis}}" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </TabItem>
             <TabItem Header="Animationen">
                 <DockPanel Margin="0,8,0,0">
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
@@ -130,6 +154,8 @@
                                     <Button DockPanel.Dock="Right" Content="Starten" Padding="8,2"
                                             Command="{Binding DataContext.StartAnimationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}" />
+                                    <Border DockPanel.Dock="Left" Width="60" Height="16" CornerRadius="4" Margin="0,0,10,0" BorderBrush="#888" BorderThickness="1"
+                                            Background="{Binding Converter={StaticResource Swatch}}" />
                                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </DataTemplate>
@@ -155,7 +181,8 @@
                                     <Button DockPanel.Dock="Right" Content="{Binding ToggleLabel}" Padding="8,2"
                                             Command="{Binding DataContext.ToggleTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}" />
-                                    <StackPanel>
+                                    <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="5" Margin="0,0,10,0" VerticalAlignment="Center" BorderBrush="#888" BorderThickness="1" Background="{Binding Swatch}" />
+                                    <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                                         <TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                                             <Run Text="WENN " /><Run Text="{Binding When, Mode=OneWay}" />
@@ -169,7 +196,15 @@
                 </DockPanel>
             </TabItem>
             <TabItem Header="Ambilight &amp; Musik">
-                <StackPanel Margin="0,12,0,0" MaxWidth="640" HorizontalAlignment="Left">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,12,12,12" MaxWidth="640" HorizontalAlignment="Left">
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="Löschen" Padding="8,2" Margin="6,0,0,0" Command="{Binding DeleteSyncProfileCommand}" IsEnabled="{Binding SyncIdle}" />
+                        <Button DockPanel.Dock="Right" Content="Duplizieren" Padding="8,2" Margin="6,0,0,0" Command="{Binding DuplicateSyncProfileCommand}" IsEnabled="{Binding SyncIdle}" />
+                        <Button DockPanel.Dock="Right" Content="Speichern unter …" Padding="8,2" Margin="6,0,0,0" Command="{Binding SaveSyncProfileCommand}" />
+                        <TextBlock DockPanel.Dock="Left" Text="Profil" VerticalAlignment="Center" Width="170" />
+                        <ComboBox ItemsSource="{Binding SyncProfiles}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedSyncProfile}" IsEnabled="{Binding SyncIdle}" />
+                    </DockPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="170" />
@@ -221,6 +256,29 @@
                         <TextBlock Grid.Row="7" Grid.Column="2" Text="{Binding SyncSensitivity, StringFormat={}{0:0.0}×}" HorizontalAlignment="Right" />
                     </Grid>
 
+                    <StackPanel Margin="0,10,0,0">
+                        <StackPanel Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding SyncSaturation, StringFormat={}{0:0} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
+                                <TextBlock DockPanel.Dock="Left" Text="Farbsättigung" Width="170" VerticalAlignment="Center" />
+                                <Slider Minimum="0" Maximum="200" Value="{Binding SyncSaturation}" IsEnabled="{Binding SyncIdle}" Margin="0,6" />
+                            </DockPanel>
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding SyncIsAudio, Converter={StaticResource BoolToVis}}">
+                            <CheckBox Content="Eigene Farben für diesen Musik-Modus" IsChecked="{Binding SyncCustomColors}" IsEnabled="{Binding SyncIdle}" Margin="0,4,0,6" />
+                            <Grid IsEnabled="{Binding SyncCustomColors}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="170" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <TextBlock Text="{Binding SyncColorLabel1}" VerticalAlignment="Center" />
+                                <views:ColorEdit Grid.Column="1" Value="{Binding SyncColor1, Mode=TwoWay}" IsEnabled="{Binding SyncIdle}" Margin="0,3" />
+                                <TextBlock Grid.Row="1" Text="{Binding SyncColorLabel2}" VerticalAlignment="Center" />
+                                <views:ColorEdit Grid.Row="1" Grid.Column="1" Value="{Binding SyncColor2, Mode=TwoWay}" IsEnabled="{Binding SyncIdle}" Margin="0,3" />
+                                <TextBlock Grid.Row="2" Text="{Binding SyncColorLabel3}" VerticalAlignment="Center" />
+                                <views:ColorEdit Grid.Row="2" Grid.Column="1" Value="{Binding SyncColor3, Mode=TwoWay}" IsEnabled="{Binding SyncIdle}" Margin="0,3" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+
                     <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                         <Button Content="Starten" Padding="18,5" Margin="0,0,8,0" Command="{Binding StartSyncCommand}" IsEnabled="{Binding SyncIdle}" />
                         <Button Content="Stoppen" Padding="18,5" Margin="0,0,16,0" Command="{Binding StopSyncCommand}" IsEnabled="{Binding SyncRunning}" />
@@ -229,6 +287,7 @@
                     <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                Text="Nutzt den Yeelight-Music-Mode (ohne Befehlslimit). Beim ersten Start fragt die Windows-Firewall evtl. nach Netzwerkzugriff – bitte für das private Netz erlauben, damit die Lampe zurückverbinden kann. Beim Stoppen wird der vorherige Lampenzustand wiederhergestellt. Spiele im exklusiven Vollbild können schwarz erscheinen; dann den Fenster- oder randlosen Modus nutzen." />
                 </StackPanel>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Live-Anzeige">
                 <DockPanel Margin="0,8,0,0">
@@ -250,7 +309,8 @@
                                     <Button DockPanel.Dock="Right" Content="{Binding ToggleLabel}" Padding="8,2"
                                             Command="{Binding DataContext.ToggleGaugeCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}" />
-                                    <StackPanel>
+                                    <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="5" Margin="0,0,10,0" VerticalAlignment="Center" BorderBrush="#888" BorderThickness="1" Background="{Binding Swatch}" />
+                                    <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                                         <TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                                             <Run Text="{Binding When, Mode=OneWay}" /><Run Text="  →  " /><Run Text="{Binding Then, Mode=OneWay}" />
@@ -279,7 +339,8 @@
                                     <Button DockPanel.Dock="Right" Content="{Binding ToggleLabel}" Padding="8,2"
                                             Command="{Binding DataContext.ToggleScheduleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}" />
-                                    <StackPanel>
+                                    <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="5" Margin="0,0,10,0" VerticalAlignment="Center" BorderBrush="#888" BorderThickness="1" Background="{Binding Swatch}" />
+                                    <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                                         <TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                                             <Run Text="WENN " /><Run Text="{Binding When, Mode=OneWay}" />
@@ -292,7 +353,53 @@
                     </ListBox>
                 </DockPanel>
             </TabItem>
-            <TabItem Header="Info">
+            <TabItem Header="Einstellungen">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,12,12,12" MaxWidth="680" HorizontalAlignment="Left">
+                        <TextBlock Text="Geräte" FontSize="16" FontWeight="SemiBold" />
+                        <DockPanel Margin="0,8,0,8">
+                            <Button DockPanel.Dock="Right" Content="Geräte suchen" Padding="12,4" Margin="8,0,0,0" Command="{Binding DiscoverCommand}" />
+                            <Button DockPanel.Dock="Right" Content="Hinzufügen" Padding="12,4" Margin="8,0,0,0" Command="{Binding AddManualCommand}" />
+                            <TextBox Text="{Binding ManualHost, UpdateSourceTrigger=PropertyChanged}" Padding="4"
+                                     ToolTip="IP-Adresse der Lampe, z. B. 192.168.178.22" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Devices}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,2">
+                                        <Button DockPanel.Dock="Right" Content="Entfernen" Padding="8,2" Margin="6,0,0,0"
+                                                Command="{Binding DataContext.RemoveDeviceCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                        <Button DockPanel.Dock="Right" Content="IP ändern" Padding="8,2" Margin="6,0,0,0"
+                                                Command="{Binding DataContext.ChangeDeviceAddressCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                        <Button DockPanel.Dock="Right" Content="Umbenennen" Padding="8,2"
+                                                Command="{Binding DataContext.RenameDeviceCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                        <TextBlock VerticalAlignment="Center"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Host, Mode=OneWay}" /></TextBlock>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="Darstellung &amp; Verhalten" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,6" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Farbschema" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <ComboBox MinWidth="120" ItemsSource="{Binding Themes}" DisplayMemberPath="Display" SelectedValuePath="Key" SelectedValue="{Binding Theme}" />
+                        </StackPanel>
+                        <CheckBox Content="Mit Windows starten (minimiert im Tray)" IsChecked="{Binding Autostart}" Margin="0,8,0,0" />
+                        <CheckBox Content="Beim Schließen des Fensters im Tray weiterlaufen" IsChecked="{Binding CloseToTray}" Margin="0,6,0,0" />
+
+                        <TextBlock Text="Daten" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,6" />
+                        <WrapPanel>
+                            <Button Content="Einstellungen exportieren …" Padding="10,4" Margin="0,0,6,6" Command="{Binding ExportSettingsCommand}" />
+                            <Button Content="Einstellungen importieren …" Padding="10,4" Margin="0,0,6,6" Command="{Binding ImportSettingsCommand}" />
+                            <Button Content="Konfigurationsordner öffnen" Padding="10,4" Margin="0,0,6,6" Command="{Binding OpenConfigFolderCommand}" />
+                            <Button Content="Fehlerprotokoll öffnen" Padding="10,4" Margin="0,0,6,6" Command="{Binding OpenErrorLogCommand}" />
+                        </WrapPanel>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   Text="Der Export enthält Lampen (inkl. IP-Adressen), Gruppen, Szenen, Profile, Animationen, Trigger, Zeitpläne, Live-Anzeigen und alle Optionen. Profile lassen sich im Tab „Profile“ auch einzeln austauschen." />
+                        <TextBlock Margin="0,8,0,0" Text="{Binding SettingsStatus}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>            <TabItem Header="Info">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{x:Static services:AboutInfo.Instance}">
                     <StackPanel Margin="0,12,12,12" MaxWidth="680" HorizontalAlignment="Left">
                         <StackPanel Orientation="Horizontal">

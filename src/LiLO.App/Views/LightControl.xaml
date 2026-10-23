@@ -1,6 +1,11 @@
 ﻿<UserControl x:Class="LiLO.App.Views.LightControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:LiLO.App.Views"
+             xmlns:svc="clr-namespace:LiLO.App.Services">
+    <UserControl.Resources>
+        <svc:SwatchConverter x:Key="Swatch" />
+    </UserControl.Resources>
     <StackPanel>
         <DockPanel>
             <ToggleButton DockPanel.Dock="Left" Content="Ein / Aus" IsChecked="{Binding IsOn}" Padding="12,4" />
@@ -50,6 +55,8 @@
             </StackPanel>
         </DockPanel>
 
+        <views:ColorEdit Value="{Binding CurrentColor, Mode=TwoWay}" Margin="0,8,0,0" />
+
         <WrapPanel Margin="0,8,0,0">
             <Button Content="Rot" Margin="0,0,6,4" Padding="10,2" Command="{Binding SetColorCommand}" CommandParameter="255,0,0" />
             <Button Content="Grün" Margin="0,0,6,4" Padding="10,2" Command="{Binding SetColorCommand}" CommandParameter="0,255,0" />
@@ -72,11 +79,22 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Button Content="{Binding Name}" Margin="0,0,6,4" Padding="10,2"
+                    <Button Margin="0,0,6,4" Padding="8,2"
                             Command="{Binding DataContext.ApplyPresetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="14" Height="14" CornerRadius="7" Margin="0,0,6,0" BorderBrush="#888" BorderThickness="1"
+                                    Background="{Binding Converter={StaticResource Swatch}}" />
+                            <TextBlock Text="{Binding Name}" />
+                        </StackPanel>
                         <Button.ContextMenu>
                             <ContextMenu>
+                                <MenuItem Header="Bearbeiten …"
+                                          Command="{Binding PlacementTarget.Tag.EditPresetCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="Duplizieren"
+                                          Command="{Binding PlacementTarget.Tag.DuplicatePresetCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                 <MenuItem Header="Löschen"
                                           Command="{Binding PlacementTarget.Tag.DeletePresetCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                           CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />

@@ -32,7 +32,7 @@ public partial class ActionEditor : UserControl
         TargetBox.SelectedIndex = 0;
         if (scenes.Count > 0) SceneBox.SelectedIndex = 0;
         if (flows.Count > 0) FlowBox.SelectedIndex = 0;
-        ColorBox.Text = "#FF0000";
+        ColorBox.Value = new RgbColor(255, 0, 0);
         KelvinBox.Text = "2700";
         ExtraBox.Text = "100";
 
@@ -48,13 +48,13 @@ public partial class ActionEditor : UserControl
         else if (a.Effect != EffectKind.None)
         {
             KindBox.SelectedValue = a.Effect == EffectKind.Blink ? "blink" : "pulse";
-            ColorBox.Text = a.EffectColor.ToHex();
+            ColorBox.Value = a.EffectColor;
             ExtraBox.Text = a.EffectCount.ToString(CultureInfo.InvariantCulture);
         }
         else if (a.State is { } s)
         {
             if (s.Power == false) KindBox.SelectedValue = "off";
-            else if (s.Rgb is { } rgb) { KindBox.SelectedValue = "color"; ColorBox.Text = rgb.ToHex(); }
+            else if (s.Rgb is { } rgb) { KindBox.SelectedValue = "color"; ColorBox.Value = rgb; }
             else if (s.ColorTemperature is { } k) { KindBox.SelectedValue = "white"; KelvinBox.Text = k.ToString(CultureInfo.InvariantCulture); }
             else KindBox.SelectedValue = "on";
             if (s.Brightness is { } b) ExtraBox.Text = b.ToString(CultureInfo.InvariantCulture);
@@ -86,12 +86,7 @@ public partial class ActionEditor : UserControl
         var id = TargetBox.SelectedValue as string ?? "";
         var target = new DeviceTarget { DeviceIds = id.Length == 0 ? [] : [id] };
         var extra = int.TryParse(ExtraBox.Text, out var n) ? n : -1;
-        RgbColor color = default;
-        if (Kind is "color" or "blink" or "pulse" && !RgbColor.TryParseHex(ColorBox.Text, out color))
-        {
-            error = "Ungültige Farbe (Format #RRGGBB).";
-            return null;
-        }
+        var color = ColorBox.Value;
         if (Kind is "color" or "white" or "on" && extra is < 1 or > 100)
         {
             error = "Helligkeit muss 1–100 sein.";

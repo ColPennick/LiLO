@@ -7,12 +7,29 @@ using LiLO.Core.Effects;
 
 namespace LiLO.App.Views;
 
-public sealed class FlowStepRow
+public sealed class FlowStepRow : System.ComponentModel.INotifyPropertyChanged
 {
-    public FlowStepKind Kind { get; set; } = FlowStepKind.Color;
+    private FlowStepKind _kind = FlowStepKind.Color;
+    private string _value = "#FF0000";
+
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+    public FlowStepKind Kind { get => _kind; set { _kind = value; Changed(); } }
     public int DurationMs { get; set; } = 1000;
-    public string Value { get; set; } = "#FF0000";
+    public string Value { get => _value; set { _value = value; Changed(); } }
     public int Brightness { get; set; } = 100;
+
+    public System.Windows.Media.Brush Preview =>
+        Kind == FlowStepKind.Color && ColorParser.TryParse(Value, out var c) ? LiLO.App.Services.Swatches.Solid(c)
+        : Kind == FlowStepKind.ColorTemperature && int.TryParse(Value, out var k) ? LiLO.App.Services.Swatches.Solid(ColorParser.FromKelvin(k))
+        : System.Windows.Media.Brushes.Transparent;
+
+    private void Changed()
+    {
+        PropertyChanged?.Invoke(this, new(nameof(Preview)));
+        PropertyChanged?.Invoke(this, new(nameof(Value)));
+        PropertyChanged?.Invoke(this, new(nameof(Kind)));
+    }
 }
 
 public partial class FlowEditWindow : Window
@@ -43,6 +60,13 @@ public partial class FlowEditWindow : Window
     }
 
     public ColorFlow? Result { get; private set; }
+
+    private void PickColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not FlowStepRow row || row.Kind != FlowStepKind.Color) return;
+        var initial = ColorParser.TryParse(row.Value, out var c) ? c : new RgbColor(255, 0, 0);
+        if (ColorEdit.Pick(this, initial) is { } picked) row.Value = picked.ToHex();
+    }
 
     private void AddStep_Click(object sender, RoutedEventArgs e) => _rows.Add(new FlowStepRow());
 
@@ -80,7 +104,7 @@ public partial class FlowEditWindow : Window
             switch (r.Kind)
             {
                 case FlowStepKind.Color:
-                    if (!RgbColor.TryParseHex(r.Value, out var c)) { MessageBox.Show(this, $"Schritt {i + 1}: ungültige Farbe '{r.Value}'."); return; }
+                    if (!ColorParser.TryParse(r.Value, out var c)) { MessageBox.Show(this, $"Schritt {i + 1}: ungültige Farbe '{r.Value}'."); return; }
                     steps.Add(FlowStep.Color(r.DurationMs, c, bright));
                     break;
                 case FlowStepKind.ColorTemperature:

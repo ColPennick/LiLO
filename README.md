@@ -17,6 +17,8 @@ Lokale Windows-Anwendung zur Steuerung von Lichtquellen – ohne Cloud, ohne Her
 - **Geräte:** automatische Suche (SSDP), manuelles Hinzufügen, mehrere Lampen, Gruppen
 - **Steuerung:** Ein/Aus, Helligkeit, Weißton (Kelvin), RGB/HSV, Farbwahl, Presets
 - **Szenen und Animationen:** Zustände speichern/laden, lampenseitige Farbabläufe
+- **Profile und Farben:** Profile anlegen, bearbeiten, duplizieren, löschen; Farbfelder überall; Eingabe als Hex, RGB, HSV oder Farbname; eigene Farben für Musik-Modi und Ambilight-Sättigung; Sync-Profile speichern
+- **Einstellungen:** Geräteverwaltung, Farbschema, Autostart, Tray-Verhalten; Export/Import der gesamten Konfiguration sowie einzelner Profile
 - **Ambilight:** ganzer Bildschirm, Bereiche (oben/unten/links/rechts), Zonen für mehrere Lampen, Gaming-Modus (bis 30 FPS)
 - **Musik:** Pegel, Frequenzbänder (Bass/Mitten/Höhen) und Beat-Impulse; Quellen: Windows-Wiedergabe, Mikrofon oder einzelne Anwendung
 - **Live-Anzeigen:** Messwerte (CPU, RAM, Akku, Datenträger …) als fließender Farbverlauf

@@ -32,7 +32,21 @@
             <DataGrid.Columns>
                 <DataGridComboBoxColumn x:Name="KindColumn" Header="Art" SelectedItemBinding="{Binding Kind}" Width="140" />
                 <DataGridTextColumn Header="Dauer (ms)" Binding="{Binding DurationMs}" Width="90" />
-                <DataGridTextColumn Header="Farbe (#RRGGBB) / Kelvin" Binding="{Binding Value}" Width="*" />
+                <DataGridTemplateColumn Header="Vorschau" Width="70" IsReadOnly="True">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Border Height="18" Margin="4,2" CornerRadius="4" BorderBrush="#888" BorderThickness="1" Background="{Binding Preview}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Farbe (Hex, RGB, Name) / Kelvin" Binding="{Binding Value, UpdateSourceTrigger=LostFocus}" Width="*" />
+                <DataGridTemplateColumn Header="" Width="40" IsReadOnly="True">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Button Content="…" Padding="6,0" Margin="2" Click="PickColor_Click" ToolTip="Farbwähler" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Helligkeit (1–100)" Binding="{Binding Brightness}" Width="120" />
             </DataGrid.Columns>
         </DataGrid>

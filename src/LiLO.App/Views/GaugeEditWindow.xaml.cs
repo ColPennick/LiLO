@@ -9,10 +9,18 @@ namespace LiLO.App.Views;
 
 public partial class GaugeEditWindow : Window
 {
-    private sealed class StopRow
+    private sealed class StopRow : System.ComponentModel.INotifyPropertyChanged
     {
+        private string _color = "#FFFFFF";
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public double Position { get; set; }
-        public string Color { get; set; } = "#FFFFFF";
+        public string Color
+        {
+            get => _color;
+            set { _color = value; PropertyChanged?.Invoke(this, new(nameof(Color))); PropertyChanged?.Invoke(this, new(nameof(Preview))); }
+        }
+        public System.Windows.Media.Brush Preview =>
+            ColorParser.TryParse(Color, out var c) ? LiLO.App.Services.Swatches.Solid(c) : System.Windows.Media.Brushes.Transparent;
     }
 
     private sealed record DeviceChoice(string Id, string Name);
@@ -66,6 +74,13 @@ public partial class GaugeEditWindow : Window
 
     private void PresetGreenRed_Click(object sender, RoutedEventArgs e) => SetStops((0, "#00FF00"), (50, "#FFC800"), (100, "#FF0000"));
     private void PresetBlueRed_Click(object sender, RoutedEventArgs e) => SetStops((0, "#0000FF"), (50, "#FF00FF"), (100, "#FF0000"));
+    private void PickStop_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not StopRow row) return;
+        var initial = ColorParser.TryParse(row.Color, out var c) ? c : new RgbColor(255, 255, 255);
+        if (ColorEdit.Pick(this, initial) is { } picked) row.Color = picked.ToHex();
+    }
+
     private void AddStop_Click(object sender, RoutedEventArgs e) => _stops.Add(new StopRow { Position = 100, Color = "#FFFFFF" });
     private void RemoveStop_Click(object sender, RoutedEventArgs e)
     {
@@ -84,7 +99,7 @@ public partial class GaugeEditWindow : Window
         var stops = new List<ColorStop>();
         foreach (var s in _stops)
         {
-            if (!RgbColor.TryParseHex(s.Color, out var c)) { Warn($"Ungültige Farbe '{s.Color}'."); return; }
+            if (!ColorParser.TryParse(s.Color, out var c)) { Warn($"Ungültige Farbe '{s.Color}'."); return; }
             stops.Add(new ColorStop(Math.Clamp(s.Position, 0, 100) / 100.0, c));
         }
 

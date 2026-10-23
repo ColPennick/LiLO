@@ -59,8 +59,8 @@ public abstract partial class LightControlViewModel : ObservableObject
         Send(d => d.SetColorTemperatureAsync((int)value, TimeSpan.FromMilliseconds(200)));
     }
 
-    partial void OnHueChanged(double value) => SendHsv();
-    partial void OnSaturationChanged(double value) => SendHsv();
+    partial void OnHueChanged(double value) { SendHsv(); OnPropertyChanged(nameof(CurrentColor)); }
+    partial void OnSaturationChanged(double value) { SendHsv(); OnPropertyChanged(nameof(CurrentColor)); }
 
     private void SendHsv()
     {
@@ -82,6 +82,27 @@ public abstract partial class LightControlViewModel : ObservableObject
             ColorTemperature = _colorMode ? null : (int)Kelvin,
         };
         await _presetService.SaveAsync(new LightPreset(name, state));
+    }
+
+    [RelayCommand]
+    private async Task EditPresetAsync(LightPreset preset)
+    {
+        var edited = _dialogs.EditProfile(preset);
+        if (edited is not null) await _presetService.SaveAsync(edited, preset.Name);
+    }
+
+    [RelayCommand]
+    private async Task DuplicatePresetAsync(LightPreset preset) => await _presetService.DuplicateAsync(preset);
+
+    /// <summary>Current color as RGB (full value); setting it switches the lamp to that color.</summary>
+    public RgbColor CurrentColor
+    {
+        get => RgbColor.FromHsv(Hue, Saturation, 100);
+        set
+        {
+            if (value.Equals(CurrentColor)) return;
+            SetColor($"{value.R},{value.G},{value.B}");
+        }
     }
 
     [RelayCommand]

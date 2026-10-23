@@ -21,6 +21,7 @@ public sealed record AppConfiguration
     public List<LightPreset> UserPresets { get; init; } = new();
     public List<ColorFlow> Flows { get; init; } = new();
     public List<GaugeRule> Gauges { get; init; } = new();
+    public List<LiLO.Core.Sync.SyncProfile> SyncProfiles { get; init; } = new();
     public AppSettings Settings { get; set; } = new();
 }
 
@@ -28,6 +29,9 @@ public sealed record AppSettings
 {
     /// <summary>System, Light or Dark.</summary>
     public string Theme { get; init; } = "System";
+
+    /// <summary>Closing the window hides it to the tray instead of exiting.</summary>
+    public bool CloseToTray { get; init; } = true;
 
     public LiLO.Core.Sync.SyncSettings Sync { get; init; } = new();
 }

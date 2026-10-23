@@ -77,6 +77,28 @@ public sealed class SpectrumAnalyzer
 
 public enum AudioVisualMode { Level, Spectrum, Beat }
 
+/// <summary>
+/// Three user colors per mode. Level: quiet, medium, loud. Spectrum: bass, mid, high. Beat: colors cycled on each beat.
+/// </summary>
+public sealed record ColorTrio(RgbColor First, RgbColor Second, RgbColor Third)
+{
+    public static ColorTrio LevelDefault { get; } = new(new(0, 255, 0), new(255, 200, 0), new(255, 0, 0));
+    public static ColorTrio SpectrumDefault { get; } = new(new(255, 0, 0), new(0, 255, 0), new(0, 0, 255));
+    public static ColorTrio BeatDefault { get; } = new(new(255, 0, 90), new(0, 140, 255), new(255, 220, 0));
+
+    public IReadOnlyList<RgbColor> ToList() => [First, Second, Third];
+
+    /// <summary>Additive mix of the three colors weighted by 0..1 amounts (spectrum mode).</summary>
+    public RgbColor Mix(double a, double b, double c)
+    {
+        static byte Clamp(double v) => (byte)Math.Clamp(Math.Round(v), 0, 255);
+        return new(
+            Clamp(First.R * a + Second.R * b + Third.R * c),
+            Clamp(First.G * a + Second.G * b + Third.G * c),
+            Clamp(First.B * a + Second.B * b + Third.B * c));
+    }
+}
+
 public sealed record AudioVisualizerSettings
 {
     public AudioVisualMode Mode { get; init; } = AudioVisualMode.Spectrum;
@@ -84,6 +106,9 @@ public sealed record AudioVisualizerSettings
 
     /// <summary>Input gain multiplier (0.5 = less sensitive, 2 = more sensitive).</summary>
     public double Sensitivity { get; init; } = 1.0;
+
+    /// <summary>Custom colors for the selected mode; null keeps the built-in color scheme.</summary>
+    public ColorTrio? Colors { get; init; }
 }
 
 /// <summary>Turns audio into lamp colors: level (green to red), frequency bands (bass red, mid green, high blue) or beat pulses.</summary>
@@ -117,6 +142,7 @@ public sealed class AudioVisualizer
         var beats = new BeatDetector();
         var gain = Math.Clamp(settings.Sensitivity, 0.1, 5);
         double level = 0, envelope = 0, hue = 0;
+        var beatIndex = 0;
         var buffer = new float[ring.Length];
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1.0 / Math.Clamp(settings.TargetFps, 5, 60)));
         RgbColor? last = null;
@@ -144,7 +170,7 @@ public sealed class AudioVisualizer
                     {
                         var target = AudioAnalysis.RmsToLevel(AudioAnalysis.Rms(buffer.AsSpan(buffer.Length - 1024)));
                         level = target > level ? target : level * 0.85 + target * 0.15;
-                        var c = AudioAnalysis.LevelToColor(level);
+                        var c = settings.Colors is { } custom ? ColorParser.Lerp(custom.ToList(), level) : AudioAnalysis.LevelToColor(level);
                         var s = 0.15 + 0.85 * level;
                         color = new RgbColor((byte)(c.R * s), (byte)(c.G * s), (byte)(c.B * s));
                         break;
@@ -153,7 +179,8 @@ public sealed class AudioVisualizer
                     {
                         var b = spectrum.Analyze(buffer, rate);
                         if (silent) b = new(0, 0, 0);
-                        color = new RgbColor((byte)(Math.Pow(b.Bass, 1.5) * 255), (byte)(Math.Pow(b.Mid, 1.5) * 255), (byte)(Math.Pow(b.High, 1.5) * 255));
+                        var trio = settings.Colors ?? ColorTrio.SpectrumDefault;
+                        color = trio.Mix(Math.Pow(b.Bass, 1.5), Math.Pow(b.Mid, 1.5), Math.Pow(b.High, 1.5));
                         break;
                     }
                     default:
@@ -163,9 +190,10 @@ public sealed class AudioVisualizer
                         {
                             envelope = 1;
                             hue = (hue + 47) % 360;
+                            beatIndex = (beatIndex + 1) % 3;
                         }
                         else envelope *= 0.82;
-                        var c = RgbColor.FromHsv((int)hue, 100, 100);
+                        var c = settings.Colors is { } palette ? palette.ToList()[beatIndex] : RgbColor.FromHsv((int)hue, 100, 100);
                         color = new RgbColor((byte)(c.R * envelope), (byte)(c.G * envelope), (byte)(c.B * envelope));
                         break;
                     }

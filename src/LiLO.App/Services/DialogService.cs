@@ -12,6 +12,10 @@ public interface IDialogService
     string? Prompt(string title, string label, string initial = "");
     (string Name, IReadOnlyList<string> DeviceIds)? EditGroup(IReadOnlyList<DeviceInfo> devices, DeviceGroup? existing);
     bool Confirm(string message);
+    void Info(string message);
+    LiLO.Core.Presets.LightPreset? EditProfile(LiLO.Core.Presets.LightPreset? existing);
+    string? PickOpenFile(string title, string filter);
+    string? PickSaveFile(string title, string filter, string fileName);
     ColorFlow? EditFlow(ColorFlow? existing);
     TriggerRule? EditTrigger(RuleEditorContext ctx, TriggerRule? existing);
     ScheduleRule? EditSchedule(RuleEditorContext ctx, ScheduleRule? existing);
@@ -58,6 +62,26 @@ public sealed class DialogService : IDialogService
         var dlg = RuleEditWindow.ForSchedule(ctx, existing);
         dlg.Owner = Owner;
         return dlg.ShowDialog() == true ? dlg.ScheduleResult : null;
+    }
+
+    public void Info(string message) => MessageBox.Show(Owner, message, "LiLO", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    public LiLO.Core.Presets.LightPreset? EditProfile(LiLO.Core.Presets.LightPreset? existing)
+    {
+        var dlg = new ProfileEditWindow(existing) { Owner = Owner };
+        return dlg.ShowDialog() == true ? dlg.Result : null;
+    }
+
+    public string? PickOpenFile(string title, string filter)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter };
+        return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
+    }
+
+    public string? PickSaveFile(string title, string filter, string fileName)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog { Title = title, Filter = filter, FileName = fileName };
+        return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
     }
 
     public bool Confirm(string message) =>

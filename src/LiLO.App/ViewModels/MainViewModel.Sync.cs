@@ -2,6 +2,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiLO.Core.Audio;
+using LiLO.Core.Devices;
+using LiLO.Core.Presets;
 using LiLO.Core.Sync;
 
 namespace LiLO.App.ViewModels;
@@ -69,19 +71,130 @@ public sealed partial class MainViewModel
 
     public bool SyncIdle => !SyncRunning;
 
+    [ObservableProperty] private double _syncSaturation = 100;
+    [ObservableProperty] private bool _syncCustomColors;
+    [ObservableProperty] private RgbColor _syncColor1 = new(0, 255, 0);
+    [ObservableProperty] private RgbColor _syncColor2 = new(255, 255, 0);
+    [ObservableProperty] private RgbColor _syncColor3 = new(255, 0, 0);
+
+    private ColorTrio _levelColors = ColorTrio.LevelDefault, _spectrumColors = ColorTrio.SpectrumDefault, _beatColors = ColorTrio.BeatDefault;
+    private bool _loadingSync;
+
+    public bool SyncIsAudio => SyncMode.StartsWith("audio");
+    public bool SyncIsAmbilight => !SyncIsAudio;
+    public string SyncColorLabel1 => SyncMode == "audio-level" ? "Leise" : SyncMode == "audio-spectrum" ? "Bass" : "Farbe 1";
+    public string SyncColorLabel2 => SyncMode == "audio-level" ? "Mittel" : SyncMode == "audio-spectrum" ? "Mitten" : "Farbe 2";
+    public string SyncColorLabel3 => SyncMode == "audio-level" ? "Laut" : SyncMode == "audio-spectrum" ? "Höhen" : "Farbe 3";
+
+    public ObservableCollection<SyncProfile> SyncProfiles { get; } = new();
+    [ObservableProperty] private SyncProfile? _selectedSyncProfile;
+
+    private ColorTrio CurrentTrio => new(SyncColor1, SyncColor2, SyncColor3);
+
+    private void StoreTrio(string mode)
+    {
+        switch (mode)
+        {
+            case "audio-level": _levelColors = CurrentTrio; break;
+            case "audio-spectrum": _spectrumColors = CurrentTrio; break;
+            case "audio-beat": _beatColors = CurrentTrio; break;
+        }
+    }
+
+    private void LoadTrio(string mode)
+    {
+        var t = mode switch { "audio-level" => _levelColors, "audio-beat" => _beatColors, _ => _spectrumColors };
+        (SyncColor1, SyncColor2, SyncColor3) = (t.First, t.Second, t.Third);
+    }
+
+    partial void OnSyncModeChanged(string? oldValue, string newValue)
+    {
+        if (!_loadingSync && oldValue is not null) StoreTrio(oldValue);
+        LoadTrio(newValue);
+        OnPropertyChanged(nameof(SyncIsAudio));
+        OnPropertyChanged(nameof(SyncIsAmbilight));
+        OnPropertyChanged(nameof(SyncColorLabel1));
+        OnPropertyChanged(nameof(SyncColorLabel2));
+        OnPropertyChanged(nameof(SyncColorLabel3));
+    }
+
+    partial void OnSelectedSyncProfileChanged(SyncProfile? value)
+    {
+        if (value is not null) ApplySyncSettings(value.Settings);
+    }
+
+    private static string ModeKey(SyncSettings s) => s.Kind == SyncKind.Audio
+        ? s.AudioMode switch { AudioVisualMode.Level => "audio-level", AudioVisualMode.Beat => "audio-beat", _ => "audio-spectrum" }
+        : s.Gaming ? "amb-gaming" : "amb-" + s.Area.ToString().ToLowerInvariant();
+
+    private void ApplySyncSettings(SyncSettings s)
+    {
+        _loadingSync = true;
+        try
+        {
+            _levelColors = s.LevelColors;
+            _spectrumColors = s.SpectrumColors;
+            _beatColors = s.BeatColors;
+            SyncLampId = s.DeviceId;
+            SyncFps = s.Fps;
+            SyncSmoothing = s.Smoothing * 100;
+            SyncSensitivity = s.Sensitivity;
+            SyncBrightness = s.Brightness;
+            SyncSaturation = s.Saturation * 100;
+            SyncCustomColors = s.CustomColors;
+            SyncAudioApp = s.AudioApp;
+            SyncAudioSource = s.AudioSource;
+            var mode = ModeKey(s);
+            if (mode == SyncMode) LoadTrio(mode); else SyncMode = mode;
+        }
+        finally { _loadingSync = false; }
+    }
+
+    private void LoadSyncProfiles()
+    {
+        SyncProfiles.Clear();
+        foreach (var p in _config.Current.SyncProfiles) SyncProfiles.Add(p);
+    }
+
+    private async Task StoreSyncProfilesAsync(Action<List<SyncProfile>> change, string? select)
+    {
+        await _config.UpdateAsync(c => change(c.SyncProfiles));
+        LoadSyncProfiles();
+        SelectedSyncProfile = select is null ? null : SyncProfiles.FirstOrDefault(p => p.Name == select);
+    }
+
+    [RelayCommand]
+    private async Task SaveSyncProfileAsync()
+    {
+        var name = _dialogs.Prompt("Ambilight-/Musik-Profil speichern", "Name des Profils (aktuelle Einstellungen)", SelectedSyncProfile?.Name ?? "")?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        var profile = new SyncProfile(name, BuildSyncSettings());
+        await StoreSyncProfilesAsync(l =>
+        {
+            var i = l.FindIndex(p => PresetService.SameName(p.Name, name));
+            if (i >= 0) l[i] = profile; else l.Add(profile);
+        }, name);
+    }
+
+    [RelayCommand]
+    private async Task DuplicateSyncProfileAsync()
+    {
+        if (SelectedSyncProfile is not { } p) return;
+        var name = p.Name + " (Kopie)";
+        for (var n = 2; SyncProfiles.Any(x => PresetService.SameName(x.Name, name)); n++) name = $"{p.Name} (Kopie {n})";
+        await StoreSyncProfilesAsync(l => l.Add(p with { Name = name }), name);
+    }
+
+    [RelayCommand]
+    private async Task DeleteSyncProfileAsync()
+    {
+        if (SelectedSyncProfile is not { } p || !_dialogs.Confirm($"Profil '{p.Name}' löschen?")) return;
+        await StoreSyncProfilesAsync(l => l.RemoveAll(x => x.Name == p.Name), null);
+    }
     private void InitSync()
     {
-        var s = _config.Current.Settings.Sync;
-        SyncLampId = s.DeviceId;
-        SyncFps = s.Fps;
-        SyncSmoothing = s.Smoothing * 100;
-        SyncSensitivity = s.Sensitivity;
-        SyncBrightness = s.Brightness;
-        SyncAudioApp = s.AudioApp;
-        SyncAudioSource = s.AudioSource;
-        SyncMode = s.Kind == SyncKind.Audio
-            ? s.AudioMode switch { AudioVisualMode.Level => "audio-level", AudioVisualMode.Beat => "audio-beat", _ => "audio-spectrum" }
-            : s.Gaming ? "amb-gaming" : "amb-" + s.Area.ToString().ToLowerInvariant();
+        ApplySyncSettings(_config.Current.Settings.Sync);
+        LoadSyncProfiles();
 
         Devices.CollectionChanged += (_, _) => RefreshSyncLamps();
         RefreshSyncLamps();
@@ -100,6 +213,7 @@ public sealed partial class MainViewModel
 
     private SyncSettings BuildSyncSettings()
     {
+        StoreTrio(SyncMode);
         var kind = SyncMode.StartsWith("audio") ? SyncKind.Audio : SyncKind.Ambilight;
         var area = SyncMode switch
         {
@@ -123,6 +237,11 @@ public sealed partial class MainViewModel
             AudioApp = SyncAudioApp ?? "",
             AudioMode = SyncMode switch { "audio-level" => AudioVisualMode.Level, "audio-beat" => AudioVisualMode.Beat, _ => AudioVisualMode.Spectrum },
             Sensitivity = SyncSensitivity,
+            Saturation = SyncSaturation / 100,
+            CustomColors = SyncCustomColors,
+            LevelColors = _levelColors,
+            SpectrumColors = _spectrumColors,
+            BeatColors = _beatColors,
         };
     }
 

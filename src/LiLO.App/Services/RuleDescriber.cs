@@ -7,7 +7,7 @@ using LiLO.Core.Triggers;
 namespace LiLO.App.Services;
 
 /// <summary>Row shown in the trigger and scheduler lists.</summary>
-public sealed record RuleRow(object Source, string Name, bool Enabled, string When, string Then)
+public sealed record RuleRow(object Source, string Name, bool Enabled, string When, string Then, System.Windows.Media.Brush? Swatch = null)
 {
     public string Title => Enabled ? Name : $"{Name} (aus)";
     public string ToggleLabel => Enabled ? "Ausschalten" : "Einschalten";
@@ -16,12 +16,12 @@ public sealed record RuleRow(object Source, string Name, bool Enabled, string Wh
 public static class RuleDescriber
 {
     public static RuleRow Describe(TriggerRule r, IReadOnlyList<Scene> scenes) =>
-        new(r, r.Name, r.Enabled, When(r), Then(r.Action, scenes));
+        new(r, r.Name, r.Enabled, When(r), Then(r.Action, scenes), Swatch(r.Action, scenes));
 
     public static RuleRow Describe(ScheduleRule r, IReadOnlyList<Scene> scenes)
     {
         var days = r.Days.Count == 0 ? "täglich" : string.Join(", ", r.Days.Select(d => System.Globalization.CultureInfo.GetCultureInfo("de-DE").DateTimeFormat.GetAbbreviatedDayName(d)));
-        return new(r, r.Name, r.Enabled, $"{r.Time:HH\\:mm} Uhr, {days}", Then(r.Action, scenes));
+        return new(r, r.Name, r.Enabled, $"{r.Time:HH\\:mm} Uhr, {days}", Then(r.Action, scenes), Swatch(r.Action, scenes));
     }
 
     public static RuleRow Describe(LiLO.Core.Gauges.GaugeRule g)
@@ -29,7 +29,15 @@ public static class RuleDescriber
         var m = LiLO.Core.Gauges.MetricCatalog.All.FirstOrDefault(x => x.Key == g.Metric);
         var colors = string.Join(" → ", g.Stops.OrderBy(s => s.Position).Select(s => s.Color.ToHex()));
         var range = $"{g.Min:0.##}–{g.Max:0.##} {m?.Unit}";
-        return new(g, g.Name, g.Enabled, $"{m?.Label ?? g.Metric} ({range})", $"Farbverlauf {colors}, alle {g.IntervalSeconds} s");
+        return new(g, g.Name, g.Enabled, $"{m?.Label ?? g.Metric} ({range})", $"Farbverlauf {colors}, alle {g.IntervalSeconds} s", Swatches.OfGauge(g));
+    }
+
+    private static System.Windows.Media.Brush? Swatch(LightAction a, IReadOnlyList<Scene> scenes)
+    {
+        if (a.SceneId is not null)
+            return scenes.FirstOrDefault(s => s.Id == a.SceneId)?.DeviceStates.Values.Select(Swatches.Of).OfType<LiLO.Core.Devices.RgbColor>().Select(Swatches.Solid).FirstOrDefault();
+        if (a.Effect != EffectKind.None) return Swatches.Solid(a.EffectColor);
+        return a.State is { Power: not false } s && Swatches.Of(s) is { } c ? Swatches.Solid(c) : null;
     }
 
     private static string When(TriggerRule r)

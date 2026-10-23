@@ -78,6 +78,9 @@ public sealed record AmbilightSettings
     /// <summary>Colour changes below this per-channel distance are not sent (saves network).</summary>
     public int MinChange { get; init; } = 6;
     public int SampleStep { get; init; } = 8;
+
+    /// <summary>Color saturation factor: 1 = unchanged, above 1 = more vivid, below 1 = paler.</summary>
+    public double Saturation { get; init; } = 1.0;
 }
 
 public sealed class AmbilightEngine
@@ -105,7 +108,7 @@ public sealed class AmbilightEngine
                 var cur = (R: prev.R * a + raw.R * (1 - a), G: prev.G * a + raw.G * (1 - a), B: prev.B * a + raw.B * (1 - a));
                 smoothed[i] = cur;
 
-                var color = new RgbColor((byte)Math.Round(cur.R), (byte)Math.Round(cur.G), (byte)Math.Round(cur.B));
+                var color = ColorParser.Saturate(new RgbColor((byte)Math.Round(cur.R), (byte)Math.Round(cur.G), (byte)Math.Round(cur.B)), settings.Saturation);
                 if (sent[i] is { } last && MaxDelta(last, color) < settings.MinChange) continue;
 
                 sent[i] = color;
