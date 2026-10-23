@@ -271,3 +271,33 @@ public class TriggerThresholdTests
         Assert.False(rule.Matches(TriggerEvent.Create("ram", ("value", "99"))));
     }
 }
+
+public class GaugeAndBelowTests
+{
+    private static readonly List<Yeelight.Core.Gauges.ColorStop> Stops = Yeelight.Core.Gauges.GaugeRule.DefaultStops();
+
+    [Fact]
+    public void GradientEndpointsAndMiddle()
+    {
+        Assert.Equal(new RgbColor(0, 255, 0), Yeelight.Core.Gauges.GaugeMath.Evaluate(Stops, 0));
+        Assert.Equal(new RgbColor(255, 0, 0), Yeelight.Core.Gauges.GaugeMath.Evaluate(Stops, 1));
+        Assert.Equal(new RgbColor(255, 200, 0), Yeelight.Core.Gauges.GaugeMath.Evaluate(Stops, 0.5));
+    }
+
+    [Fact]
+    public void InvertedRangeReversesMapping()
+    {
+        var rule = new Yeelight.Core.Gauges.GaugeRule { Id = "g", Name = "bat", Min = 100, Max = 0 };
+        Assert.Equal(new RgbColor(0, 255, 0), rule.ColorFor(100));
+        Assert.Equal(new RgbColor(255, 0, 0), rule.ColorFor(0));
+        Assert.Equal(1, Yeelight.Core.Gauges.GaugeMath.Normalize(150, 0, 100));
+    }
+
+    [Fact]
+    public void BelowThresholdFiresAtOrBelowLimit()
+    {
+        var rule = new TriggerRule { Id = "b", Name = "bat", Type = "battery", Threshold = 20, Below = true };
+        Assert.True(rule.Matches(TriggerEvent.Create("battery", ("value", "15"))));
+        Assert.False(rule.Matches(TriggerEvent.Create("battery", ("value", "50"))));
+    }
+}

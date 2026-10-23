@@ -10,6 +10,7 @@ using Yeelight.Core.Presets;
 using Yeelight.Core.Scenes;
 using Yeelight.Core.Scheduling;
 using Yeelight.Core.Triggers;
+using Yeelight.Core.Gauges;
 using Yeelight.App.Views;
 
 namespace Yeelight.App.ViewModels;
@@ -62,6 +63,46 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ObservableCollection<RuleRow> TriggerRows { get; } = new();
     public ObservableCollection<RuleRow> ScheduleRows { get; } = new();
+    public ObservableCollection<RuleRow> GaugeRows { get; } = new();
+
+    [RelayCommand]
+    private async Task NewGaugeAsync()
+    {
+        if (_dialogs.EditGauge(_registry.Devices, null) is not { } g) return;
+        await _config.UpdateAsync(c => Upsert(c.Gauges, g, x => x.Id));
+        RefreshRules();
+    }
+
+    [RelayCommand]
+    private async Task EditGaugeAsync(RuleRow row)
+    {
+        if (_dialogs.EditGauge(_registry.Devices, (GaugeRule)row.Source) is not { } g) return;
+        await _config.UpdateAsync(c => Upsert(c.Gauges, g, x => x.Id));
+        RefreshRules();
+    }
+
+    // Only one gauge runs at a time, so enabling one disables the others.
+    [RelayCommand]
+    private async Task ToggleGaugeAsync(RuleRow row)
+    {
+        var g = (GaugeRule)row.Source;
+        var enable = !g.Enabled;
+        await _config.UpdateAsync(c =>
+        {
+            for (var i = 0; i < c.Gauges.Count; i++)
+                c.Gauges[i] = c.Gauges[i] with { Enabled = enable && c.Gauges[i].Id == g.Id };
+        });
+        RefreshRules();
+    }
+
+    [RelayCommand]
+    private async Task DeleteGaugeAsync(RuleRow row)
+    {
+        var g = (GaugeRule)row.Source;
+        if (!_dialogs.Confirm($"Live-Anzeige '{g.Name}' löschen?")) return;
+        await _config.UpdateAsync(c => c.Gauges.RemoveAll(x => x.Id == g.Id));
+        RefreshRules();
+    }
 
     private RuleEditorContext EditorContext() =>
         new(_registry.Devices, _scenes.Scenes, _animations.Items.ToList());
@@ -71,6 +112,8 @@ public sealed partial class MainViewModel : ObservableObject
         TriggerRows.Clear();
         foreach (var r in _config.Current.TriggerRules) TriggerRows.Add(RuleDescriber.Describe(r, _scenes.Scenes));
         ScheduleRows.Clear();
+        GaugeRows.Clear();
+        foreach (var g in _config.Current.Gauges) GaugeRows.Add(RuleDescriber.Describe(g));
         foreach (var r in _config.Current.ScheduleRules.OrderBy(r => r.Time)) ScheduleRows.Add(RuleDescriber.Describe(r, _scenes.Scenes));
     }
 

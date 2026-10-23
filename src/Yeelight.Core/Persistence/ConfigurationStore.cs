@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Yeelight.Core.Devices;
 using Yeelight.Core.Effects;
+using Yeelight.Core.Gauges;
 using Yeelight.Core.Presets;
 using Yeelight.Core.Scenes;
 using Yeelight.Core.Scheduling;
@@ -19,6 +20,7 @@ public sealed record AppConfiguration
     public List<TriggerRule> TriggerRules { get; init; } = new();
     public List<LightPreset> UserPresets { get; init; } = new();
     public List<ColorFlow> Flows { get; init; } = new();
+    public List<GaugeRule> Gauges { get; init; } = new();
     public AppSettings Settings { get; set; } = new();
 }
 

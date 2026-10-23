@@ -24,15 +24,21 @@ public static class RuleDescriber
         return new(r, r.Name, r.Enabled, $"{r.Time:HH\\:mm} Uhr, {days}", Then(r.Action, scenes));
     }
 
+    public static RuleRow Describe(Yeelight.Core.Gauges.GaugeRule g)
+    {
+        var m = Yeelight.Core.Gauges.MetricCatalog.All.FirstOrDefault(x => x.Key == g.Metric);
+        var colors = string.Join(" → ", g.Stops.OrderBy(s => s.Position).Select(s => s.Color.ToHex()));
+        var range = $"{g.Min:0.##}–{g.Max:0.##} {m?.Unit}";
+        return new(g, g.Name, g.Enabled, $"{m?.Label ?? g.Metric} ({range})", $"Farbverlauf {colors}, alle {g.IntervalSeconds} s");
+    }
+
     private static string When(TriggerRule r)
     {
-        var label = RuleEditWindow.TriggerKinds.First(k => k.Key == RuleEditWindow.KeyOf(r)).Label;
-        return r.Type switch
-        {
-            "cpu" or "ram" => $"{label}: {r.Threshold} %",
-            "process" => $"{label}: {r.Match.GetValueOrDefault("name")}",
-            _ => label,
-        };
+        var kind = RuleEditWindow.TriggerKinds.First(k => k.Key == RuleEditWindow.KeyOf(r));
+        if (kind.Param is null) return kind.Label;
+        return kind.Param.StartsWith("num:")
+            ? $"{kind.Label}: {r.Threshold}{(kind.Type == "idle" ? " min" : " %")}"
+            : $"{kind.Label}: {r.Match.GetValueOrDefault("name")}";
     }
 
     private static string Then(LightAction a, IReadOnlyList<Scene> scenes)

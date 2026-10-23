@@ -81,6 +81,8 @@ public sealed class ProcessTriggerSource : ITriggerSource
                 var current = Snapshot();
                 foreach (var name in current.Except(known))
                     await publish(TriggerEvent.Create("process", ("name", name))).ConfigureAwait(false);
+                foreach (var name in known.Except(current))
+                    await publish(TriggerEvent.Create("process-stopped", ("name", name))).ConfigureAwait(false);
                 known = current;
             }
         }

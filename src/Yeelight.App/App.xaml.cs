@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Yeelight.App.Services;
@@ -27,7 +27,7 @@ public partial class App : Application
         _singleInstance = new Mutex(true, "YeelightControl.SingleInstance", out var isFirst);
         if (!isFirst)
         {
-            MessageBox.Show("Yeelight Control läuft bereits (siehe Infobereich der Taskleiste).", "Yeelight Control");
+            MessageBox.Show("Yeelight Control l�uft bereits (siehe Infobereich der Taskleiste).", "Yeelight Control");
             Shutdown();
             return;
         }
@@ -47,11 +47,11 @@ public partial class App : Application
                 s.AddSingleton<IActionExecutor, ActionExecutor>();
                 s.AddSingleton<ITriggerSource, NetworkAvailabilityTriggerSource>();
                 s.AddSingleton<ITriggerSource, SystemLoadTriggerSource>();
-                s.AddSingleton<ITriggerSource, ProcessTriggerSource>();
+                s.AddSingleton<ITriggerSource, ProcessTriggerSource>(); s.AddSingleton<ITriggerSource, SystemStateTriggerSource>(); s.AddSingleton<ITriggerSource, DownloadTriggerSource>();
                 s.AddSingleton<SchedulerService>();
                 s.AddSingleton<PresetService>();
                 s.AddSingleton<AnimationService>();
-                s.AddSingleton<TriggerEngine>();
+                s.AddSingleton<TriggerEngine>(); s.AddSingleton<Yeelight.Core.Gauges.GaugeService>();
                 s.AddHostedService<BackgroundRunner>();
                 s.AddSingleton<IDialogService, DialogService>();
                 s.AddSingleton<MainViewModel>();
@@ -86,16 +86,16 @@ public partial class App : Application
 internal sealed class BackgroundRunner : BackgroundService
 {
     private readonly SchedulerService _scheduler;
-    private readonly TriggerEngine _triggers;
+    private readonly TriggerEngine _triggers; private readonly Yeelight.Core.Gauges.GaugeService _gauges;
 
-    public BackgroundRunner(SchedulerService scheduler, TriggerEngine triggers)
+    public BackgroundRunner(SchedulerService scheduler, TriggerEngine triggers, Yeelight.Core.Gauges.GaugeService gauges)
     {
         _scheduler = scheduler;
-        _triggers = triggers;
+        _triggers = triggers; _gauges = gauges;
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(_scheduler.RunAsync(stoppingToken), _triggers.RunAsync(stoppingToken));
+        Task.WhenAll(_scheduler.RunAsync(stoppingToken), _triggers.RunAsync(stoppingToken), _gauges.RunAsync(stoppingToken));
 }
 
 

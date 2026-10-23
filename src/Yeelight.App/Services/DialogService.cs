@@ -15,6 +15,7 @@ public interface IDialogService
     ColorFlow? EditFlow(ColorFlow? existing);
     TriggerRule? EditTrigger(RuleEditorContext ctx, TriggerRule? existing);
     ScheduleRule? EditSchedule(RuleEditorContext ctx, ScheduleRule? existing);
+    Yeelight.Core.Gauges.GaugeRule? EditGauge(IReadOnlyList<DeviceInfo> devices, Yeelight.Core.Gauges.GaugeRule? existing);
 }
 
 public sealed class DialogService : IDialogService
@@ -31,6 +32,12 @@ public sealed class DialogService : IDialogService
     {
         var dlg = new GroupEditWindow(devices, existing) { Owner = Owner };
         return dlg.ShowDialog() == true ? (dlg.GroupName, dlg.SelectedDeviceIds) : null;
+    }
+
+    public Yeelight.Core.Gauges.GaugeRule? EditGauge(IReadOnlyList<DeviceInfo> devices, Yeelight.Core.Gauges.GaugeRule? existing)
+    {
+        var dlg = new GaugeEditWindow(devices, existing) { Owner = Owner };
+        return dlg.ShowDialog() == true ? dlg.Result : null;
     }
 
     public ColorFlow? EditFlow(ColorFlow? existing)

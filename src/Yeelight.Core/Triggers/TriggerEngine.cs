@@ -24,12 +24,15 @@ public sealed record TriggerRule
 
     /// <summary>For numeric events (cpu, ram): fires when the event value reaches this percentage.</summary>
     public int Threshold { get; init; }
+
+    /// <summary>With a threshold: fire when the value is at or below it (e.g. battery low) instead of at or above.</summary>
+    public bool Below { get; init; }
     public LightAction Action { get; init; } = new();
 
     public bool Matches(TriggerEvent e) =>
         Enabled
         && string.Equals(Type, e.Type, StringComparison.OrdinalIgnoreCase)
-        && (Threshold <= 0 || (e.Data.TryGetValue("value", out var val) && double.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out var num) && num >= Threshold))
+        && (Threshold <= 0 || (e.Data.TryGetValue("value", out var val) && double.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out var num) && (Below ? num <= Threshold : num >= Threshold)))
         && Match.All(m => e.Data.TryGetValue(m.Key, out var v) && string.Equals(v, m.Value, StringComparison.OrdinalIgnoreCase));
 }
 

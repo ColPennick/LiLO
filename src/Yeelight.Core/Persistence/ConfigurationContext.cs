@@ -36,6 +36,7 @@ public sealed class ConfigurationContext
                 TriggerRules = new(_current.TriggerRules),
                 UserPresets = new(_current.UserPresets),
                 Flows = new(_current.Flows),
+                Gauges = new(_current.Gauges),
             };
             mutate(next);
             await _store.SaveAsync(next, ct).ConfigureAwait(false);

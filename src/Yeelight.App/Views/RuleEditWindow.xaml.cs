@@ -13,14 +13,25 @@ public sealed record RuleEditorContext(IReadOnlyList<DeviceInfo> Devices, IReadO
 
 public partial class RuleEditWindow : Window
 {
-    /// <summary>Trigger types offered in the editor: key, label, parameter label (null = none).</summary>
-    public static readonly (string Key, string Label, string? Param)[] TriggerKinds =
+    /// <summary>Trigger kinds offered in the editor. Param: "num:label" = threshold, "text:label" = text match, null = none.</summary>
+    public static readonly (string Key, string Label, string? Param, string Type, string? State, bool Below)[] TriggerKinds =
     [
-        ("network-offline", "Internet weg", null),
-        ("network-online", "Internet wieder da", null),
-        ("cpu", "CPU-Last über Schwelle", "Schwelle in %"),
-        ("ram", "RAM-Belegung über Schwelle", "Schwelle in %"),
-        ("process", "Programm gestartet", "Programmname (ohne .exe)"),
+        ("network-offline", "Internet weg", null, "network", "offline", false),
+        ("network-online", "Internet wieder da", null, "network", "online", false),
+        ("cpu", "CPU-Last über Schwelle", "num:Schwelle in %", "cpu", null, false),
+        ("ram", "RAM-Belegung über Schwelle", "num:Schwelle in %", "ram", null, false),
+        ("disk", "Systemlaufwerk voll über Schwelle", "num:Schwelle in %", "disk", null, false),
+        ("battery-low", "Akku unter Schwelle", "num:Schwelle in %", "battery", null, true),
+        ("power-battery", "Auf Akkubetrieb gewechselt", null, "power", "battery", false),
+        ("power-ac", "Netzteil angeschlossen", null, "power", "ac", false),
+        ("session-locked", "Windows gesperrt", null, "session", "locked", false),
+        ("session-unlocked", "Windows entsperrt", null, "session", "unlocked", false),
+        ("system-resume", "Aus Standby aufgewacht", null, "system", "resume", false),
+        ("idle", "Inaktiv seit Schwelle", "num:Minuten ohne Eingabe", "idle", null, false),
+        ("idle-return", "Nach Inaktivität zurück", null, "idle-return", null, false),
+        ("process", "Programm gestartet", "text:Programmname (ohne .exe)", "process", null, false),
+        ("process-stopped", "Programm beendet", "text:Programmname (ohne .exe)", "process-stopped", null, false),
+        ("download", "Download abgeschlossen", null, "download", null, false),
     ];
 
     private static readonly DayOfWeek[] Week =
@@ -56,12 +67,15 @@ public partial class RuleEditWindow : Window
         w.TypeBox.SelectedValue = existing is null ? "network-offline" : KeyOf(existing);
         w.CooldownBox.Text = (existing?.CooldownSeconds ?? 60).ToString(CultureInfo.InvariantCulture);
         if (existing is not null)
-            w.ParamBox.Text = existing.Type switch
+        {
+            var param = TriggerKinds.First(k => k.Key == KeyOf(existing)).Param;
+            w.ParamBox.Text = param switch
             {
-                "cpu" or "ram" => existing.Threshold.ToString(CultureInfo.InvariantCulture),
-                "process" => existing.Match.GetValueOrDefault("name", ""),
+                not null when param.StartsWith("num:") => existing.Threshold.ToString(CultureInfo.InvariantCulture),
+                not null => existing.Match.GetValueOrDefault("name", ""),
                 _ => "",
             };
+        }
         return w;
     }
 
@@ -78,15 +92,19 @@ public partial class RuleEditWindow : Window
         return w;
     }
 
-    public static string KeyOf(TriggerRule r) =>
-        r.Type == "network" ? $"network-{r.Match.GetValueOrDefault("state", "offline")}" : r.Type;
+    public static string KeyOf(TriggerRule r)
+    {
+        var state = r.Match.GetValueOrDefault("state");
+        return (TriggerKinds.FirstOrDefault(k => k.Type == r.Type && k.State == state && k.Below == r.Below).Key
+            ?? TriggerKinds.FirstOrDefault(k => k.Type == r.Type).Key) ?? r.Type;
+    }
 
     private string SelectedKind => TypeBox.SelectedValue as string ?? "network-offline";
 
     private void Type_Changed(object sender, SelectionChangedEventArgs e)
     {
         var param = TriggerKinds.FirstOrDefault(k => k.Key == SelectedKind).Param;
-        ParamLabel.Text = param ?? "";
+        ParamLabel.Text = param?[(param.IndexOf(':') + 1)..] ?? "";
         ParamLabel.Visibility = ParamBox.Visibility = param is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -100,25 +118,21 @@ public partial class RuleEditWindow : Window
         if (_isTrigger)
         {
             if (!int.TryParse(CooldownBox.Text, out var cooldown) || cooldown < 0) { Warn("Ungültige Pause."); return; }
-            var kind = SelectedKind;
-            var rule = new TriggerRule { Id = _id, Name = name, Enabled = _enabled, Type = kind, Action = action, CooldownSeconds = cooldown };
-            switch (kind)
+            var kind = TriggerKinds.First(k => k.Key == SelectedKind);
+            var rule = new TriggerRule { Id = _id, Name = name, Enabled = _enabled, Type = kind.Type, Action = action, CooldownSeconds = cooldown, Below = kind.Below };
+            if (kind.State is not null) rule = rule with { Match = new() { ["state"] = kind.State } };
+            if (kind.Param is { } p && p.StartsWith("num:"))
             {
-                case "network-offline":
-                case "network-online":
-                    rule = rule with { Type = "network", Match = new() { ["state"] = kind["network-".Length..] } };
-                    break;
-                case "cpu":
-                case "ram":
-                    if (!int.TryParse(ParamBox.Text, out var th) || th is < 1 or > 100) { Warn("Schwelle muss 1–100 sein."); return; }
-                    rule = rule with { Threshold = th };
-                    break;
-                case "process":
-                    var proc = ParamBox.Text.Trim();
-                    if (proc.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) proc = proc[..^4];
-                    if (proc.Length == 0) { Warn("Bitte einen Programmnamen angeben."); return; }
-                    rule = rule with { Match = new() { ["name"] = proc } };
-                    break;
+                var max = kind.Type == "idle" ? 1440 : 100;
+                if (!int.TryParse(ParamBox.Text, out var th) || th < 1 || th > max) { Warn($"Wert muss 1–{max} sein."); return; }
+                rule = rule with { Threshold = th };
+            }
+            else if (kind.Param is not null)
+            {
+                var proc = ParamBox.Text.Trim();
+                if (proc.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) proc = proc[..^4];
+                if (proc.Length == 0) { Warn("Bitte einen Programmnamen angeben."); return; }
+                rule = rule with { Match = new() { ["name"] = proc } };
             }
             TriggerResult = rule;
         }

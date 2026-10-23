@@ -164,6 +164,38 @@
                     </ListBox>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="Live-Anzeige">
+                <DockPanel Margin="0,8,0,0">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button Content="Neue Live-Anzeige …" HorizontalAlignment="Left" Padding="12,4" Command="{Binding NewGaugeCommand}" />
+                        <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   Text="Zeigt einen Messwert (CPU, RAM, GPU …) als fließende Farbe auf der Lampe. Es läuft immer nur eine Live-Anzeige; andere Lichtänderungen werden beim nächsten Takt überschrieben. Beim Ausschalten wird der vorherige Zustand wiederhergestellt." />
+                    </StackPanel>
+                    <ListBox ItemsSource="{Binding GaugeRows}" HorizontalContentAlignment="Stretch">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="2">
+                                    <Button DockPanel.Dock="Right" Content="Löschen" Padding="8,2" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.DeleteGaugeCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                    <Button DockPanel.Dock="Right" Content="Bearbeiten" Padding="8,2" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.EditGaugeCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                    <Button DockPanel.Dock="Right" Content="{Binding ToggleLabel}" Padding="8,2"
+                                            Command="{Binding DataContext.ToggleGaugeCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                        <TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                            <Run Text="{Binding When, Mode=OneWay}" /><Run Text="  →  " /><Run Text="{Binding Then, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </TabItem>
             <TabItem Header="Zeitpläne">
                 <DockPanel Margin="0,8,0,0">
                     <Button DockPanel.Dock="Top" Content="Neuer Zeitplan …" HorizontalAlignment="Left" Padding="12,4" Margin="0,0,0,8"
