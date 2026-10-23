@@ -1,4 +1,4 @@
-<p align="center">
+﻿<p align="center">
   <img src="src/LiLO.App/Assets/app.png" alt="LiLO" width="128" />
 </p>
 
@@ -7,6 +7,10 @@
 Lokale Windows-Anwendung zur Steuerung von Lichtquellen – ohne Cloud, ohne Hersteller-App. Derzeit unterstützt: **Yeelight** über die LAN-API. Weitere Hersteller und Lichtquellen sind geplant; die Architektur ist dafür herstellerunabhängig ausgelegt (siehe [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 
 > Privates Projekt in aktiver Entwicklung. Nicht mit Yeelight, Xiaomi oder Microsoft verbunden.
+
+<p align="center">
+  <img src="docs/media/lilo-preview.gif" alt="LiLO Vorschau" width="640" />
+</p>
 
 ## Funktionen
 
