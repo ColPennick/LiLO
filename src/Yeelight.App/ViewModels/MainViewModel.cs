@@ -1,4 +1,4 @@
-ï»¿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Yeelight.App.Services;
@@ -27,7 +27,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ConfigurationContext _config;
 
     public MainViewModel(IDeviceRegistry registry, IDeviceDiscovery discovery, ISceneService scenes, IDialogService dialogs,
-        PresetService presets, AnimationService animations, ConfigurationContext config)
+        PresetService presets, AnimationService animations, ConfigurationContext config, Yeelight.Core.Sync.SyncService sync)
     {
         _registry = registry;
         _discovery = discovery;
@@ -37,6 +37,8 @@ public sealed partial class MainViewModel : ObservableObject
         _animations = animations;
         _config = config;
         _theme = config.Current.Settings.Theme;
+        _sync = sync;
+        InitSync();
     }
 
     private readonly PresetService _presets;
@@ -52,7 +54,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnAutostartChanged(bool value)
     {
         try { AutostartService.Set(value); }
-        catch (Exception ex) { StatusText = $"Autostart nicht Ã¤nderbar: {ex.Message}"; }
+        catch (Exception ex) { StatusText = $"Autostart nicht änderbar: {ex.Message}"; }
     }
 
     partial void OnThemeChanged(string value)
@@ -99,7 +101,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task DeleteGaugeAsync(RuleRow row)
     {
         var g = (GaugeRule)row.Source;
-        if (!_dialogs.Confirm($"Live-Anzeige '{g.Name}' lÃ¶schen?")) return;
+        if (!_dialogs.Confirm($"Live-Anzeige '{g.Name}' löschen?")) return;
         await _config.UpdateAsync(c => c.Gauges.RemoveAll(x => x.Id == g.Id));
         RefreshRules();
     }
@@ -151,7 +153,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task DeleteTriggerAsync(RuleRow row)
     {
         var r = (TriggerRule)row.Source;
-        if (!_dialogs.Confirm($"Trigger '{r.Name}' lÃ¶schen?")) return;
+        if (!_dialogs.Confirm($"Trigger '{r.Name}' löschen?")) return;
         await _config.UpdateAsync(c => c.TriggerRules.RemoveAll(x => x.Id == r.Id));
         RefreshRules();
     }
@@ -184,7 +186,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task DeleteScheduleAsync(RuleRow row)
     {
         var r = (ScheduleRule)row.Source;
-        if (!_dialogs.Confirm($"Zeitplan '{r.Name}' lÃ¶schen?")) return;
+        if (!_dialogs.Confirm($"Zeitplan '{r.Name}' löschen?")) return;
         await _config.UpdateAsync(c => c.ScheduleRules.RemoveAll(x => x.Id == r.Id));
         RefreshRules();
     }
@@ -214,7 +216,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteAnimationAsync(ColorFlow flow)
     {
-        if (!flow.IsBuiltIn && _dialogs.Confirm($"Animation '{flow.Name}' lÃ¶schen?")) await _animations.DeleteAsync(flow);
+        if (!flow.IsBuiltIn && _dialogs.Confirm($"Animation '{flow.Name}' löschen?")) await _animations.DeleteAsync(flow);
     }
 
     [RelayCommand]
@@ -223,7 +225,7 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             await _animations.StartAsync(flow, AllDevices());
-            StatusText = $"Animation '{flow.Name}' lÃ¤uft.";
+            StatusText = $"Animation '{flow.Name}' läuft.";
         }
         catch (Exception ex) { StatusText = $"Animation fehlgeschlagen: {ex.Message}"; }
     }
@@ -289,7 +291,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task DiscoverAsync()
     {
-        StatusText = "Suche lÃ¤uft â€¦";
+        StatusText = "Suche läuft …";
         try
         {
             var found = await _discovery.DiscoverAsync(TimeSpan.FromSeconds(3));
@@ -300,8 +302,8 @@ public sealed partial class MainViewModel : ObservableObject
                 await _registry.AddOrUpdateAsync(known is null ? d : d with { Name = known.Name });
             }
             StatusText = found.Count == 0
-                ? "Keine GerÃ¤te gefunden (Multicast ggf. blockiert â€“ manuell hinzufÃ¼gen)."
-                : $"{found.Count} GerÃ¤t(e) gefunden.";
+                ? "Keine Geräte gefunden (Multicast ggf. blockiert – manuell hinzufügen)."
+                : $"{found.Count} Gerät(e) gefunden.";
             await ReloadAsync();
         }
         catch (Exception ex)
@@ -340,7 +342,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task CreateGroupAsync()
     {
-        if (_registry.Devices.Count == 0) { StatusText = "Zuerst Lampen hinzufÃ¼gen."; return; }
+        if (_registry.Devices.Count == 0) { StatusText = "Zuerst Lampen hinzufügen."; return; }
         if (_dialogs.EditGroup(_registry.Devices, null) is not { } r) return;
         await _registry.SaveGroupAsync(new DeviceGroup { Id = Guid.NewGuid().ToString("N"), Name = r.Name, DeviceIds = r.DeviceIds });
         await ReloadAsync();
@@ -357,7 +359,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteGroupAsync(GroupViewModel vm)
     {
-        if (!_dialogs.Confirm($"Gruppe '{vm.Name}' lÃ¶schen?")) return;
+        if (!_dialogs.Confirm($"Gruppe '{vm.Name}' löschen?")) return;
         await _registry.RemoveGroupAsync(vm.Group.Id);
         await ReloadAsync();
     }
@@ -390,7 +392,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteSceneAsync(Scene scene)
     {
-        if (!_dialogs.Confirm($"Szene '{scene.Name}' lÃ¶schen?")) return;
+        if (!_dialogs.Confirm($"Szene '{scene.Name}' löschen?")) return;
         await _scenes.DeleteAsync(scene.Id);
         await ReloadAsync();
     }

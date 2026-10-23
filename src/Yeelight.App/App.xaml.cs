@@ -27,7 +27,7 @@ public partial class App : Application
         _singleInstance = new Mutex(true, "YeelightControl.SingleInstance", out var isFirst);
         if (!isFirst)
         {
-            MessageBox.Show("Yeelight Control läuft bereits (siehe Infobereich der Taskleiste).", "Yeelight Control");
+            MessageBox.Show("Yeelight Control lï¿½uft bereits (siehe Infobereich der Taskleiste).", "Yeelight Control");
             Shutdown();
             return;
         }
@@ -51,7 +51,7 @@ public partial class App : Application
                 s.AddSingleton<SchedulerService>();
                 s.AddSingleton<PresetService>();
                 s.AddSingleton<AnimationService>();
-                s.AddSingleton<TriggerEngine>(); s.AddSingleton<Yeelight.Core.Gauges.GaugeService>();
+                s.AddSingleton<TriggerEngine>(); s.AddSingleton<Yeelight.Core.Ambilight.IScreenCaptureSource, GdiScreenCapture>(); s.AddSingleton<Yeelight.Core.Sync.SyncService>(); s.AddSingleton<Yeelight.Core.Gauges.GaugeService>();
                 s.AddHostedService<BackgroundRunner>();
                 s.AddSingleton<IDialogService, DialogService>();
                 s.AddSingleton<MainViewModel>();
@@ -88,10 +88,18 @@ internal sealed class BackgroundRunner : BackgroundService
     private readonly SchedulerService _scheduler;
     private readonly TriggerEngine _triggers; private readonly Yeelight.Core.Gauges.GaugeService _gauges;
 
-    public BackgroundRunner(SchedulerService scheduler, TriggerEngine triggers, Yeelight.Core.Gauges.GaugeService gauges)
+    public BackgroundRunner(SchedulerService scheduler, TriggerEngine triggers, Yeelight.Core.Gauges.GaugeService gauges, Yeelight.Core.Sync.SyncService sync)
     {
         _scheduler = scheduler;
-        _triggers = triggers; _gauges = gauges;
+        _triggers = triggers; _gauges = gauges; _sync = sync;
+    }
+
+    private readonly Yeelight.Core.Sync.SyncService _sync;
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await _sync.StopAsync();
+        await base.StopAsync(cancellationToken);
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>

@@ -164,6 +164,62 @@
                     </ListBox>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="Ambilight &amp; Musik">
+                <StackPanel Margin="0,12,0,0" MaxWidth="640" HorizontalAlignment="Left">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="60" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.Resources>
+                            <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+                            <Style TargetType="ComboBox"><Setter Property="Margin" Value="0,4" /></Style>
+                            <Style TargetType="Slider"><Setter Property="Margin" Value="0,6" /></Style>
+                        </Grid.Resources>
+
+                        <TextBlock Text="Modus" />
+                        <ComboBox Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding SyncModes}" DisplayMemberPath="Label" SelectedValuePath="Key"
+                                  SelectedValue="{Binding SyncMode}" IsEnabled="{Binding SyncIdle}" />
+
+                        <TextBlock Grid.Row="1" Text="Lampe" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding SyncLamps}" DisplayMemberPath="Name" SelectedValuePath="Id"
+                                  SelectedValue="{Binding SyncLampId}" IsEnabled="{Binding SyncIdle}" />
+
+                        <TextBlock Grid.Row="2" Text="Audioquelle (Musik)" />
+                        <ComboBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding AudioSources}" DisplayMemberPath="Label" SelectedValuePath="Kind"
+                                  SelectedValue="{Binding SyncAudioSource}" IsEnabled="{Binding SyncIdle}" />
+
+                        <TextBlock Grid.Row="3" Text="Helligkeit" />
+                        <Slider Grid.Row="3" Grid.Column="1" Minimum="1" Maximum="100" Value="{Binding SyncBrightness}" IsEnabled="{Binding SyncIdle}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding SyncBrightness, StringFormat={}{0} %}" HorizontalAlignment="Right" />
+
+                        <TextBlock Grid.Row="4" Text="Bilder pro Sekunde" />
+                        <Slider Grid.Row="4" Grid.Column="1" Minimum="5" Maximum="30" Value="{Binding SyncFps}" IsSnapToTickEnabled="True" TickFrequency="1" IsEnabled="{Binding SyncIdle}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding SyncFps}" HorizontalAlignment="Right" />
+
+                        <TextBlock Grid.Row="5" Text="Glättung (Ambilight)" />
+                        <Slider Grid.Row="5" Grid.Column="1" Minimum="0" Maximum="90" Value="{Binding SyncSmoothing}" IsEnabled="{Binding SyncIdle}" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding SyncSmoothing, StringFormat={}{0:0} %}" HorizontalAlignment="Right" />
+
+                        <TextBlock Grid.Row="6" Text="Empfindlichkeit (Musik)" />
+                        <Slider Grid.Row="6" Grid.Column="1" Minimum="0.3" Maximum="4" Value="{Binding SyncSensitivity}" IsEnabled="{Binding SyncIdle}" />
+                        <TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding SyncSensitivity, StringFormat={}{0:0.0}×}" HorizontalAlignment="Right" />
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <Button Content="Starten" Padding="18,5" Margin="0,0,8,0" Command="{Binding StartSyncCommand}" IsEnabled="{Binding SyncIdle}" />
+                        <Button Content="Stoppen" Padding="18,5" Margin="0,0,16,0" Command="{Binding StopSyncCommand}" IsEnabled="{Binding SyncRunning}" />
+                        <TextBlock Text="{Binding SyncStatus}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               Text="Nutzt den Yeelight-Music-Mode (ohne Befehlslimit). Beim ersten Start fragt die Windows-Firewall evtl. nach Netzwerkzugriff – bitte für das private Netz erlauben, damit die Lampe zurückverbinden kann. Beim Stoppen wird der vorherige Lampenzustand wiederhergestellt. Spiele im exklusiven Vollbild können schwarz erscheinen; dann den Fenster- oder randlosen Modus nutzen." />
+                </StackPanel>
+            </TabItem>
             <TabItem Header="Live-Anzeige">
                 <DockPanel Margin="0,8,0,0">
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">

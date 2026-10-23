@@ -301,3 +301,28 @@ public class GaugeAndBelowTests
         Assert.False(rule.Matches(TriggerEvent.Create("battery", ("value", "50"))));
     }
 }
+
+public class AudioSpectrumTests
+{
+    private static float[] Sine(double hz, int n = 2048, int rate = 48000) =>
+        Enumerable.Range(0, n).Select(i => (float)(0.5 * Math.Sin(2 * Math.PI * hz * i / rate))).ToArray();
+
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(1000, 1)]
+    [InlineData(8000, 2)]
+    public void DominantBandMatchesFrequency(double hz, int band)
+    {
+        var levels = new SpectrumAnalyzer().Analyze(Sine(hz), 48000);
+        double[] v = [levels.Bass, levels.Mid, levels.High];
+        Assert.Equal(band, Array.IndexOf(v, v.Max()));
+        Assert.True(v[band] > 0.9);
+    }
+
+    [Fact]
+    public void SilenceGivesZero()
+    {
+        var levels = new SpectrumAnalyzer().Analyze(new float[2048], 48000);
+        Assert.Equal(0, levels.Bass + levels.Mid + levels.High);
+    }
+}

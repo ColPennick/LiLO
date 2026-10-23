@@ -18,7 +18,7 @@ public interface ILightDevice : IAsyncDisposable
     Task StopFlowAsync(CancellationToken ct = default);
 }
 
-public sealed class YeelightDevice : ILightDevice
+public sealed class YeelightDevice : ILightDevice, IMusicCapable
 {
     public const int MinKelvin = 1700;
     public const int MaxKelvin = 6500;
@@ -82,6 +82,8 @@ public sealed class YeelightDevice : ILightDevice
     }
 
     public Task StopFlowAsync(CancellationToken ct = default) => Send("stop_cf", [], ct);
+
+    public Task<MusicChannel> OpenMusicAsync(CancellationToken ct = default) => MusicChannel.OpenAsync(Info, _connection, ct);
 
     private async Task Send(string method, object[] args, CancellationToken ct)
     {

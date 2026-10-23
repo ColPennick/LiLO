@@ -28,6 +28,8 @@ public sealed record AppSettings
 {
     /// <summary>System, Light or Dark.</summary>
     public string Theme { get; init; } = "System";
+
+    public Yeelight.Core.Sync.SyncSettings Sync { get; init; } = new();
 }
 
 public interface IConfigurationStore
