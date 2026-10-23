@@ -1,7 +1,9 @@
-using System.Windows;
+﻿using System.Windows;
 using Yeelight.App.Views;
 using Yeelight.Core.Devices;
 using Yeelight.Core.Effects;
+using Yeelight.Core.Scheduling;
+using Yeelight.Core.Triggers;
 
 namespace Yeelight.App.Services;
 
@@ -11,6 +13,8 @@ public interface IDialogService
     (string Name, IReadOnlyList<string> DeviceIds)? EditGroup(IReadOnlyList<DeviceInfo> devices, DeviceGroup? existing);
     bool Confirm(string message);
     ColorFlow? EditFlow(ColorFlow? existing);
+    TriggerRule? EditTrigger(RuleEditorContext ctx, TriggerRule? existing);
+    ScheduleRule? EditSchedule(RuleEditorContext ctx, ScheduleRule? existing);
 }
 
 public sealed class DialogService : IDialogService
@@ -35,6 +39,21 @@ public sealed class DialogService : IDialogService
         return dlg.ShowDialog() == true ? dlg.Result : null;
     }
 
+    public TriggerRule? EditTrigger(RuleEditorContext ctx, TriggerRule? existing)
+    {
+        var dlg = RuleEditWindow.ForTrigger(ctx, existing);
+        dlg.Owner = Owner;
+        return dlg.ShowDialog() == true ? dlg.TriggerResult : null;
+    }
+
+    public ScheduleRule? EditSchedule(RuleEditorContext ctx, ScheduleRule? existing)
+    {
+        var dlg = RuleEditWindow.ForSchedule(ctx, existing);
+        dlg.Owner = Owner;
+        return dlg.ShowDialog() == true ? dlg.ScheduleResult : null;
+    }
+
     public bool Confirm(string message) =>
         MessageBox.Show(Owner, message, "Yeelight Control", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 }
+

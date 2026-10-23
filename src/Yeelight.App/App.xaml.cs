@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Yeelight.App.Services;
@@ -18,10 +18,21 @@ public partial class App : Application
 {
     private IHost? _host;
     private TrayIcon? _tray;
+    private Mutex? _singleInstance;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        _singleInstance = new Mutex(true, "YeelightControl.SingleInstance", out var isFirst);
+        if (!isFirst)
+        {
+            MessageBox.Show("Yeelight Control läuft bereits (siehe Infobereich der Taskleiste).", "Yeelight Control");
+            Shutdown();
+            return;
+        }
+        DispatcherUnhandledException += (_, args) => { ErrorLog.Write(args.Exception); args.Handled = true; };
+        TaskScheduler.UnobservedTaskException += (_, args) => { ErrorLog.Write(args.Exception); args.SetObserved(); };
 
         _host = Host.CreateDefaultBuilder()
             .ConfigureServices(s =>
@@ -35,6 +46,8 @@ public partial class App : Application
                 s.AddSingleton<IEffectService, EffectService>();
                 s.AddSingleton<IActionExecutor, ActionExecutor>();
                 s.AddSingleton<ITriggerSource, NetworkAvailabilityTriggerSource>();
+                s.AddSingleton<ITriggerSource, SystemLoadTriggerSource>();
+                s.AddSingleton<ITriggerSource, ProcessTriggerSource>();
                 s.AddSingleton<SchedulerService>();
                 s.AddSingleton<PresetService>();
                 s.AddSingleton<AnimationService>();
@@ -52,13 +65,14 @@ public partial class App : Application
 
         var window = _host.Services.GetRequiredService<MainWindow>();
         _tray = new TrayIcon(window, window.ViewModel);
-        window.Show();
+        if (!e.Args.Contains("--minimized")) window.Show();
         await window.ViewModel.InitializeAsync();
     }
 
     protected override async void OnExit(ExitEventArgs e)
     {
         _tray?.Dispose();
+        _singleInstance?.Dispose();
         if (_host is not null)
         {
             await _host.StopAsync(TimeSpan.FromSeconds(3));
@@ -83,3 +97,5 @@ internal sealed class BackgroundRunner : BackgroundService
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Task.WhenAll(_scheduler.RunAsync(stoppingToken), _triggers.RunAsync(stoppingToken));
 }
+
+

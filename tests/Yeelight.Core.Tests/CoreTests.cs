@@ -259,3 +259,15 @@ public class SceneAndFlowTests
         Assert.False(RgbColor.TryParseHex("xyz", out _));
     }
 }
+
+public class TriggerThresholdTests
+{
+    [Fact]
+    public void ThresholdRuleFiresOnlyAtOrAboveLimit()
+    {
+        var rule = new TriggerRule { Id = "1", Name = "cpu", Type = "cpu", Threshold = 90 };
+        Assert.True(rule.Matches(TriggerEvent.Create("cpu", ("value", "95.5"))));
+        Assert.False(rule.Matches(TriggerEvent.Create("cpu", ("value", "40"))));
+        Assert.False(rule.Matches(TriggerEvent.Create("ram", ("value", "99"))));
+    }
+}

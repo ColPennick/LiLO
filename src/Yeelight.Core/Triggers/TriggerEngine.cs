@@ -1,4 +1,4 @@
-using System.Net.NetworkInformation;
+﻿using System.Net.NetworkInformation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Yeelight.Core.Effects;
@@ -21,11 +21,15 @@ public sealed record TriggerRule
     public required string Type { get; init; }
     public Dictionary<string, string> Match { get; init; } = new();
     public int CooldownSeconds { get; init; } = 5;
+
+    /// <summary>For numeric events (cpu, ram): fires when the event value reaches this percentage.</summary>
+    public int Threshold { get; init; }
     public LightAction Action { get; init; } = new();
 
     public bool Matches(TriggerEvent e) =>
         Enabled
         && string.Equals(Type, e.Type, StringComparison.OrdinalIgnoreCase)
+        && (Threshold <= 0 || (e.Data.TryGetValue("value", out var val) && double.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out var num) && num >= Threshold))
         && Match.All(m => e.Data.TryGetValue(m.Key, out var v) && string.Equals(v, m.Value, StringComparison.OrdinalIgnoreCase));
 }
 
@@ -103,3 +107,4 @@ public sealed class NetworkAvailabilityTriggerSource : ITriggerSource
         finally { NetworkChange.NetworkAvailabilityChanged -= Handler; }
     }
 }
+

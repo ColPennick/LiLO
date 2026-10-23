@@ -1,0 +1,41 @@
+<UserControl x:Class="Yeelight.App.Views.ActionEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="110" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Aktion" VerticalAlignment="Center" Margin="0,0,0,8" />
+        <ComboBox x:Name="KindBox" Grid.Column="1" Margin="0,0,0,8" DisplayMemberPath="Value" SelectedValuePath="Key"
+                  SelectionChanged="Kind_Changed" />
+
+        <TextBlock Grid.Row="1" Text="Lampe" VerticalAlignment="Center" Margin="0,0,0,8" />
+        <ComboBox x:Name="TargetBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" DisplayMemberPath="Value" SelectedValuePath="Key" />
+
+        <TextBlock x:Name="SceneLabel" Grid.Row="2" Text="Szene" VerticalAlignment="Center" Margin="0,0,0,8" />
+        <ComboBox x:Name="SceneBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" DisplayMemberPath="Name" SelectedValuePath="Id" />
+
+        <TextBlock x:Name="FlowLabel" Grid.Row="3" Text="Animation" VerticalAlignment="Center" Margin="0,0,0,8" />
+        <ComboBox x:Name="FlowBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" DisplayMemberPath="Name" SelectedValuePath="Name" />
+
+        <TextBlock x:Name="ColorLabel" Grid.Row="4" Text="Farbe (#RRGGBB)" VerticalAlignment="Center" Margin="0,0,0,8" />
+        <TextBox x:Name="ColorBox" Grid.Row="4" Grid.Column="1" Padding="4" Margin="0,0,0,8" />
+
+        <TextBlock x:Name="KelvinLabel" Grid.Row="5" Text="Kelvin (1700–6500)" VerticalAlignment="Center" Margin="0,0,0,8" />
+        <TextBox x:Name="KelvinBox" Grid.Row="5" Grid.Column="1" Padding="4" Margin="0,0,0,8" />
+
+        <TextBlock x:Name="ExtraLabel" Grid.Row="6" Text="Helligkeit % / Anzahl" VerticalAlignment="Center" />
+        <TextBox x:Name="ExtraBox" Grid.Row="6" Grid.Column="1" Padding="4" />
+    </Grid>
+</UserControl>

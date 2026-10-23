@@ -1,4 +1,4 @@
-using Yeelight.Core.Devices;
+﻿using Yeelight.Core.Devices;
 using Yeelight.Core.Scenes;
 
 namespace Yeelight.Core.Effects;
@@ -11,6 +11,8 @@ public sealed record LightAction
     public DeviceTarget Target { get; init; } = new();
     public LightState? State { get; init; }
     public string? SceneId { get; init; }
+    /// <summary>Name of an animation (color flow) to start on the target lamps.</summary>
+    public string? FlowName { get; init; }
     public int TransitionMs { get; init; } = 500;
     public EffectKind Effect { get; init; } = EffectKind.None;
     public RgbColor EffectColor { get; init; } = new(255, 255, 255);
@@ -72,12 +74,14 @@ public sealed class ActionExecutor : IActionExecutor
     private readonly IDeviceRegistry _devices;
     private readonly ISceneService _scenes;
     private readonly IEffectService _effects;
+    private readonly AnimationService _animations;
 
-    public ActionExecutor(IDeviceRegistry devices, ISceneService scenes, IEffectService effects)
+    public ActionExecutor(IDeviceRegistry devices, ISceneService scenes, IEffectService effects, AnimationService animations)
     {
         _devices = devices;
         _scenes = scenes;
         _effects = effects;
+        _animations = animations;
     }
 
     public async Task ExecuteAsync(LightAction action, CancellationToken ct = default)
@@ -86,10 +90,20 @@ public sealed class ActionExecutor : IActionExecutor
         if (action.SceneId is not null)
             await _scenes.ApplyAsync(action.SceneId, transition, ct).ConfigureAwait(false);
 
-        var devices = _devices.Resolve(action.Target);
+        // An empty target means all known lamps.
+        var devices = action.Target.DeviceIds.Count == 0 && action.Target.GroupIds.Count == 0
+            ? _devices.Devices.Select(i => _devices.GetDevice(i.Id)).OfType<ILightDevice>().ToList()
+            : _devices.Resolve(action.Target);
         if (action.State is not null)
             await Task.WhenAll(devices.Select(d => d.ApplyAsync(action.State, transition, ct))).ConfigureAwait(false);
+
+        if (action.FlowName is not null)
+        {
+            var flow = _animations.Items.FirstOrDefault(f => f.Name == action.FlowName);
+            if (flow is not null) await _animations.StartAsync(flow, devices, ct).ConfigureAwait(false);
+        }
 
         await _effects.PlayAsync(devices, action.Effect, action.EffectColor, action.EffectCount, ct).ConfigureAwait(false);
     }
 }
+

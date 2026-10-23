@@ -11,6 +11,8 @@
         </Grid.RowDefinitions>
 
         <DockPanel Margin="0,0,0,12">
+            <CheckBox DockPanel.Dock="Right" Content="Mit Windows starten" VerticalAlignment="Center" Margin="8,0,0,0"
+                      IsChecked="{Binding Autostart}" />
             <ComboBox DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="90" ItemsSource="{Binding Themes}"
                       DisplayMemberPath="Display" SelectedValuePath="Key" SelectedValue="{Binding Theme}"
                       ToolTip="Farbschema" />
@@ -131,9 +133,70 @@
                     </ListBox>
                 </DockPanel>
             </TabItem>
-        </TabControl>
+
+            <TabItem Header="Trigger">
+                <DockPanel Margin="0,8,0,0">
+                    <Button DockPanel.Dock="Top" Content="Neuer Trigger …" HorizontalAlignment="Left" Padding="12,4" Margin="0,0,0,8"
+                            Command="{Binding NewTriggerCommand}" />
+                    <ListBox ItemsSource="{Binding TriggerRows}" HorizontalContentAlignment="Stretch">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="2">
+                                    <Button DockPanel.Dock="Right" Content="Löschen" Padding="8,2" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.DeleteTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                    <Button DockPanel.Dock="Right" Content="Bearbeiten" Padding="8,2" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.EditTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                    <Button DockPanel.Dock="Right" Content="{Binding ToggleLabel}" Padding="8,2"
+                                            Command="{Binding DataContext.ToggleTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                        <TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                            <Run Text="WENN " /><Run Text="{Binding When, Mode=OneWay}" />
+                                            <Run Text="  →  " /><Run Text="{Binding Then, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Zeitpläne">
+                <DockPanel Margin="0,8,0,0">
+                    <Button DockPanel.Dock="Top" Content="Neuer Zeitplan …" HorizontalAlignment="Left" Padding="12,4" Margin="0,0,0,8"
+                            Command="{Binding NewScheduleCommand}" />
+                    <ListBox ItemsSource="{Binding ScheduleRows}" HorizontalContentAlignment="Stretch">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="2">
+                                    <Button DockPanel.Dock="Right" Content="Löschen" Padding="8,2" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.DeleteScheduleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                    <Button DockPanel.Dock="Right" Content="Bearbeiten" Padding="8,2" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.EditScheduleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                    <Button DockPanel.Dock="Right" Content="{Binding ToggleLabel}" Padding="8,2"
+                                            Command="{Binding DataContext.ToggleScheduleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                        <TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                            <Run Text="WENN " /><Run Text="{Binding When, Mode=OneWay}" />
+                                            <Run Text="  →  " /><Run Text="{Binding Then, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </TabItem>        </TabControl>
 
         <TextBlock Grid.Row="2" Text="{Binding StatusText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,8,0,0" />
     </Grid>
 </Window>
+
 

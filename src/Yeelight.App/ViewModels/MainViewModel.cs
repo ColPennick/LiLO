@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Yeelight.App.Services;
@@ -8,6 +8,9 @@ using Yeelight.Core.Effects;
 using Yeelight.Core.Persistence;
 using Yeelight.Core.Presets;
 using Yeelight.Core.Scenes;
+using Yeelight.Core.Scheduling;
+using Yeelight.Core.Triggers;
+using Yeelight.App.Views;
 
 namespace Yeelight.App.ViewModels;
 
@@ -43,10 +46,104 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private string _theme;
 
+    [ObservableProperty] private bool _autostart = AutostartService.IsEnabled();
+
+    partial void OnAutostartChanged(bool value)
+    {
+        try { AutostartService.Set(value); }
+        catch (Exception ex) { StatusText = $"Autostart nicht änderbar: {ex.Message}"; }
+    }
+
     partial void OnThemeChanged(string value)
     {
         ThemeService.Apply(value);
         _ = _config.UpdateAsync(c => c.Settings = c.Settings with { Theme = value });
+    }
+
+    public ObservableCollection<RuleRow> TriggerRows { get; } = new();
+    public ObservableCollection<RuleRow> ScheduleRows { get; } = new();
+
+    private RuleEditorContext EditorContext() =>
+        new(_registry.Devices, _scenes.Scenes, _animations.Items.ToList());
+
+    private void RefreshRules()
+    {
+        TriggerRows.Clear();
+        foreach (var r in _config.Current.TriggerRules) TriggerRows.Add(RuleDescriber.Describe(r, _scenes.Scenes));
+        ScheduleRows.Clear();
+        foreach (var r in _config.Current.ScheduleRules.OrderBy(r => r.Time)) ScheduleRows.Add(RuleDescriber.Describe(r, _scenes.Scenes));
+    }
+
+    private static void Upsert<T>(List<T> list, T item, Func<T, string> id)
+    {
+        var i = list.FindIndex(x => id(x) == id(item));
+        if (i >= 0) list[i] = item; else list.Add(item);
+    }
+
+    [RelayCommand]
+    private async Task NewTriggerAsync()
+    {
+        if (_dialogs.EditTrigger(EditorContext(), null) is not { } r) return;
+        await _config.UpdateAsync(c => Upsert(c.TriggerRules, r, x => x.Id));
+        RefreshRules();
+    }
+
+    [RelayCommand]
+    private async Task EditTriggerAsync(RuleRow row)
+    {
+        if (_dialogs.EditTrigger(EditorContext(), (TriggerRule)row.Source) is not { } r) return;
+        await _config.UpdateAsync(c => Upsert(c.TriggerRules, r, x => x.Id));
+        RefreshRules();
+    }
+
+    [RelayCommand]
+    private async Task ToggleTriggerAsync(RuleRow row)
+    {
+        var r = (TriggerRule)row.Source;
+        await _config.UpdateAsync(c => Upsert(c.TriggerRules, r with { Enabled = !r.Enabled }, x => x.Id));
+        RefreshRules();
+    }
+
+    [RelayCommand]
+    private async Task DeleteTriggerAsync(RuleRow row)
+    {
+        var r = (TriggerRule)row.Source;
+        if (!_dialogs.Confirm($"Trigger '{r.Name}' löschen?")) return;
+        await _config.UpdateAsync(c => c.TriggerRules.RemoveAll(x => x.Id == r.Id));
+        RefreshRules();
+    }
+
+    [RelayCommand]
+    private async Task NewScheduleAsync()
+    {
+        if (_dialogs.EditSchedule(EditorContext(), null) is not { } r) return;
+        await _config.UpdateAsync(c => Upsert(c.ScheduleRules, r, x => x.Id));
+        RefreshRules();
+    }
+
+    [RelayCommand]
+    private async Task EditScheduleAsync(RuleRow row)
+    {
+        if (_dialogs.EditSchedule(EditorContext(), (ScheduleRule)row.Source) is not { } r) return;
+        await _config.UpdateAsync(c => Upsert(c.ScheduleRules, r, x => x.Id));
+        RefreshRules();
+    }
+
+    [RelayCommand]
+    private async Task ToggleScheduleAsync(RuleRow row)
+    {
+        var r = (ScheduleRule)row.Source;
+        await _config.UpdateAsync(c => Upsert(c.ScheduleRules, r with { Enabled = !r.Enabled }, x => x.Id));
+        RefreshRules();
+    }
+
+    [RelayCommand]
+    private async Task DeleteScheduleAsync(RuleRow row)
+    {
+        var r = (ScheduleRule)row.Source;
+        if (!_dialogs.Confirm($"Zeitplan '{r.Name}' löschen?")) return;
+        await _config.UpdateAsync(c => c.ScheduleRules.RemoveAll(x => x.Id == r.Id));
+        RefreshRules();
     }
 
     [RelayCommand]
@@ -141,6 +238,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         Scenes.Clear();
         foreach (var s in _scenes.Scenes) Scenes.Add(s);
+        RefreshRules();
 
         await Task.WhenAll(added.Select(d => d.RefreshAsync()).Concat(Groups.Select(g => g.RefreshAsync())));
     }
@@ -270,3 +368,4 @@ public sealed partial class MainViewModel : ObservableObject
         await Task.WhenAll(Devices.Select(d => d.RefreshAsync()));
     }
 }
+
