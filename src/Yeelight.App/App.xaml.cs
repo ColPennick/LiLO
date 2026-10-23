@@ -1,6 +1,7 @@
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Yeelight.App.Services;
 using Yeelight.App.ViewModels;
 using Yeelight.Core.Devices;
 using Yeelight.Core.Discovery;
@@ -15,6 +16,7 @@ namespace Yeelight.App;
 public partial class App : Application
 {
     private IHost? _host;
+    private TrayIcon? _tray;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -35,6 +37,7 @@ public partial class App : Application
                 s.AddSingleton<SchedulerService>();
                 s.AddSingleton<TriggerEngine>();
                 s.AddHostedService<BackgroundRunner>();
+                s.AddSingleton<IDialogService, DialogService>();
                 s.AddSingleton<MainViewModel>();
                 s.AddSingleton<MainWindow>();
             })
@@ -44,12 +47,14 @@ public partial class App : Application
         await _host.StartAsync();
 
         var window = _host.Services.GetRequiredService<MainWindow>();
+        _tray = new TrayIcon(window, window.ViewModel);
         window.Show();
         await window.ViewModel.InitializeAsync();
     }
 
     protected override async void OnExit(ExitEventArgs e)
     {
+        _tray?.Dispose();
         if (_host is not null)
         {
             await _host.StopAsync(TimeSpan.FromSeconds(3));
