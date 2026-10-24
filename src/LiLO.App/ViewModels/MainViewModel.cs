@@ -40,11 +40,38 @@ public sealed partial class MainViewModel : ObservableObject
         _sync = sync;
         InitSync();
         InitSettings();
+        LiLO.Core.Activity.ActivityHub.Occurred += e =>
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => OnActivity(e));
         LightControlViewModel.Activity += (text, color) =>
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => SetActive(text, color));
     }
 
     [ObservableProperty] private string _activeText = "Manuell";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasAutomation))] private string _automationText = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasExternal))] private string _externalText = "";
+    public bool HasAutomation => AutomationText.Length > 0;
+    public bool HasExternal => ExternalText.Length > 0;
+
+    private void OnActivity(LiLO.Core.Activity.ActivityEntry e)
+    {
+        if (e.Kind == LiLO.Core.Activity.ActivityKind.External)
+            ExternalText = $"{e.Text} um {e.At:HH:mm:ss}";
+        else
+            SetActive($"{e.Text} (automatisch, {e.At:HH:mm:ss})", e.Color);
+    }
+
+    private void RefreshAutomation()
+    {
+        var c = _config.Current;
+        var parts = new List<string>();
+        var triggers = c.TriggerRules.Where(r => r.Enabled).Select(r => r.Name).ToList();
+        if (triggers.Count > 0) parts.Add($"Trigger: {string.Join(", ", triggers)}");
+        var schedules = c.ScheduleRules.Where(r => r.Enabled).Select(r => r.Name).ToList();
+        if (schedules.Count > 0) parts.Add($"Zeitplan: {string.Join(", ", schedules)}");
+        var gauges = c.Gauges.Where(g => g.Enabled).Select(g => g.Name).ToList();
+        if (gauges.Count > 0) parts.Add($"Live-Anzeige: {string.Join(", ", gauges)}");
+        AutomationText = parts.Count == 0 ? "" : string.Join(" · ", parts);
+    }
     [ObservableProperty] private System.Windows.Media.Brush? _activeBrush;
 
     private void SetActive(string text, RgbColor? color = null)
@@ -123,6 +150,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void RefreshRules()
     {
+        RefreshAutomation();
         TriggerRows.Clear();
         foreach (var r in _config.Current.TriggerRules) TriggerRows.Add(RuleDescriber.Describe(r, _scenes.Scenes));
         ScheduleRows.Clear();
@@ -266,7 +294,11 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _manualHost = "";
     [ObservableProperty] private string _statusText = "";
 
-    public async Task InitializeAsync() => await ReloadAsync();
+    public async Task InitializeAsync()
+    {
+        RefreshAutomation();
+        await ReloadAsync();
+    }
 
     private async Task ReloadAsync()
     {

@@ -85,6 +85,7 @@ public sealed class TriggerEngine
                 if (_lastFired.TryGetValue(rule.Id, out var last) && now - last < TimeSpan.FromSeconds(rule.CooldownSeconds)) continue;
                 _lastFired[rule.Id] = now;
             }
+            LiLO.Core.Activity.ActivityHub.Report(LiLO.Core.Activity.ActivityKind.Trigger, $"Trigger „{rule.Name}“");
             try { await _executor.ExecuteAsync(rule.Action, ct).ConfigureAwait(false); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

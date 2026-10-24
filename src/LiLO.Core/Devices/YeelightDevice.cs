@@ -78,15 +78,25 @@ public sealed class YeelightDevice : ILightDevice, IMusicCapable
         if (flow.Steps.Count == 0) throw new ArgumentException("Animation has no steps", nameof(flow));
         // start_cf only runs while the lamp is on.
         await SetPowerAsync(true, null, ct).ConfigureAwait(false);
+        _flowRunning = true;
         await Send("start_cf", [flow.TotalCount, (int)flow.EndAction, flow.ToExpression()], ct).ConfigureAwait(false);
     }
 
-    public Task StopFlowAsync(CancellationToken ct = default) => Send("stop_cf", [], ct);
+    public Task StopFlowAsync(CancellationToken ct = default)
+    {
+        _flowRunning = false;
+        return Send("stop_cf", [], ct);
+    }
 
     public Task<MusicChannel> OpenMusicAsync(CancellationToken ct = default) => MusicChannel.OpenAsync(Info, _connection, ct);
 
+    private long _lastLocal = Environment.TickCount64;
+    private long _lastExternal;
+    private volatile bool _flowRunning;
+
     private async Task Send(string method, object[] args, CancellationToken ct)
     {
+        Volatile.Write(ref _lastLocal, Environment.TickCount64);
         var r = await _connection.SendAsync(method, args, ct).ConfigureAwait(false);
         if (r.Count == 0 || r[0] != "ok") throw new YeelightException($"'{method}' failed: {string.Join(",", r)}");
     }
@@ -99,6 +109,13 @@ public sealed class YeelightDevice : ILightDevice, IMusicCapable
     private void OnProperties(IReadOnlyDictionary<string, string> changed)
     {
         if (_lastState is null) return;
+        // Changes we did not send ourselves (after transitions have settled) come from another client or the lamp itself.
+        var now = Environment.TickCount64;
+        if (!_flowRunning && !changed.ContainsKey("music_on") && now - Volatile.Read(ref _lastLocal) > 3000 && now - _lastExternal > 10000)
+        {
+            _lastExternal = now;
+            LiLO.Core.Activity.ActivityHub.Report(LiLO.Core.Activity.ActivityKind.External, $"Externe Änderung an „{Info.Name}“");
+        }
         _lastState = Parse(changed, _lastState);
         StateChanged?.Invoke(_lastState);
     }

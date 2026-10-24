@@ -60,6 +60,7 @@ public sealed class SchedulerService
             foreach (var rule in GetDue(_config.Current.ScheduleRules, last, now))
             {
                 _logger.LogInformation("Schedule '{Rule}' fired", rule.Name);
+                LiLO.Core.Activity.ActivityHub.Report(LiLO.Core.Activity.ActivityKind.Schedule, $"Zeitplan „{rule.Name}“");
                 try { await _executor.ExecuteAsync(rule.Action, ct).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

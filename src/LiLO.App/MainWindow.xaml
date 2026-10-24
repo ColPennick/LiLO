@@ -16,7 +16,8 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,0,12" Padding="10,4" CornerRadius="6"
+        <WrapPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,190,0">
+        <Border Margin="0,0,8,12" Padding="10,4" CornerRadius="6"
                 BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Aktiv:" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
@@ -25,6 +26,20 @@
                 <TextBlock Text="{Binding ActiveText}" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
         </Border>
+        <Border Margin="0,0,8,12" Padding="10,4" CornerRadius="6" BorderThickness="1"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                Visibility="{Binding HasAutomation, Converter={StaticResource BoolToVis}}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Automatik:" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,6,0" />
+                <TextBlock Text="{Binding AutomationText}" TextTrimming="CharacterEllipsis" MaxWidth="420" ToolTip="{Binding AutomationText}" />
+            </StackPanel>
+        </Border>
+        <Border Margin="0,0,8,12" Padding="10,4" CornerRadius="6" BorderThickness="1" BorderBrush="#E0A030"
+                Visibility="{Binding HasExternal, Converter={StaticResource BoolToVis}}"
+                ToolTip="Die Lampe wurde von einem anderen Client (z. B. Handy-App, Fernbedienung, anderer PC) verändert.">
+            <TextBlock Text="{Binding ExternalText}" />
+        </Border>
+        </WrapPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,12">
             <Button Content="Alle an" Padding="12,4" Command="{Binding AllOnCommand}" />
             <Button Content="Alle aus" Padding="12,4" Margin="8,0,0,0" Command="{Binding AllOffCommand}" />
