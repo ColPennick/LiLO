@@ -33,6 +33,10 @@ public partial class App : Application
         }
         try { AutostartService.MigrateLegacy(); } catch (Exception) { }
         DispatcherUnhandledException += (_, args) => { ErrorLog.Write(args.Exception); args.Handled = true; };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) => ErrorLog.Write($"FATAL (terminating={args.IsTerminating}): {args.ExceptionObject}");
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => ErrorLog.Write("Process exit");
+        SessionEnding += (_, args) => ErrorLog.Write($"Session ending: {args.ReasonSessionEnding}");
+        ErrorLog.Write($"Start v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version}");
         TaskScheduler.UnobservedTaskException += (_, args) => { ErrorLog.Write(args.Exception); args.SetObserved(); };
 
         _host = Host.CreateDefaultBuilder()
@@ -58,6 +62,7 @@ public partial class App : Application
                 s.AddSingleton<MainViewModel>();
                 s.AddSingleton<MainWindow>();
             })
+            .ConfigureServices(s => s.Configure<HostOptions>(o => o.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore))
             .Build();
 
         await _host.Services.GetRequiredService<ConfigurationContext>().LoadAsync();
@@ -72,6 +77,7 @@ public partial class App : Application
 
     protected override async void OnExit(ExitEventArgs e)
     {
+        ErrorLog.Write($"OnExit code={e.ApplicationExitCode}");
         _tray?.Dispose();
         _singleInstance?.Dispose();
         if (_host is not null)
@@ -104,7 +110,25 @@ internal sealed class BackgroundRunner : BackgroundService
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(_scheduler.RunAsync(stoppingToken), _triggers.RunAsync(stoppingToken), _gauges.RunAsync(stoppingToken));
+        Task.WhenAll(
+            Supervise("Scheduler", _scheduler.RunAsync, stoppingToken),
+            Supervise("Triggers", _triggers.RunAsync, stoppingToken),
+            Supervise("Gauges", _gauges.RunAsync, stoppingToken));
+
+    // A faulting service is logged and restarted instead of taking the app down.
+    private static async Task Supervise(string name, Func<CancellationToken, Task> run, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try { await run(ct); return; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                ErrorLog.Write($"{name} crashed, restarting: {ex}");
+                try { await Task.Delay(TimeSpan.FromSeconds(5), ct); } catch (OperationCanceledException) { return; }
+            }
+        }
+    }
 }
 
 

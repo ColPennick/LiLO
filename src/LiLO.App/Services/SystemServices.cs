@@ -10,7 +10,9 @@ public static class ErrorLog
     public static string Path { get; } =
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LiLO", "error.log");
 
-    public static void Write(Exception ex)
+    public static void Write(Exception ex) => Write(ex.ToString());
+
+    public static void Write(string message)
     {
         try
         {
@@ -19,7 +21,7 @@ public static class ErrorLog
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
                 // Keep the log small for long-running use.
                 if (File.Exists(Path) && new FileInfo(Path).Length > 512 * 1024) File.Delete(Path);
-                File.AppendAllText(Path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}{Environment.NewLine}{Environment.NewLine}");
+                File.AppendAllText(Path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}{Environment.NewLine}");
             }
         }
         catch (Exception) { }
