@@ -37,6 +37,12 @@ public partial class App : Application
         AppDomain.CurrentDomain.ProcessExit += (_, _) => ErrorLog.Write("Process exit");
         SessionEnding += (_, args) => ErrorLog.Write($"Session ending: {args.ReasonSessionEnding}");
         ErrorLog.Write($"Start v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version}");
+        var beat = new System.Threading.Timer(_ =>
+        {
+            using var proc = System.Diagnostics.Process.GetCurrentProcess();
+            ErrorLog.Write($"Heartbeat mem={proc.WorkingSet64 / 1048576}MB handles={proc.HandleCount} threads={proc.Threads.Count}");
+        }, null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(2));
+        Exit += (_, _) => beat.Dispose();
         TaskScheduler.UnobservedTaskException += (_, args) => { ErrorLog.Write(args.Exception); args.SetObserved(); };
 
         _host = Host.CreateDefaultBuilder()
