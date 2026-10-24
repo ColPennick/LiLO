@@ -111,7 +111,7 @@ public sealed class YeelightDevice : ILightDevice, IMusicCapable
         if (_lastState is null) return;
         // Changes we did not send ourselves (after transitions have settled) come from another client or the lamp itself.
         var now = Environment.TickCount64;
-        if (!_flowRunning && !changed.ContainsKey("music_on") && now - Volatile.Read(ref _lastLocal) > 3000 && now - _lastExternal > 10000)
+        if (!_flowRunning && !changed.ContainsKey("music_on") && now - Volatile.Read(ref _lastLocal) > 5000 && now - _lastExternal > 10000)
         {
             _lastExternal = now;
             LiLO.Core.Activity.ActivityHub.Report(LiLO.Core.Activity.ActivityKind.External, $"Externe Änderung an „{Info.Name}“");

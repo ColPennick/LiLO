@@ -47,30 +47,39 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [ObservableProperty] private string _activeText = "Manuell";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasAutomation))] private string _automationText = "";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasExternal))] private string _externalText = "";
-    public bool HasAutomation => AutomationText.Length > 0;
-    public bool HasExternal => ExternalText.Length > 0;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasOverrides))] private string _overrideHint = "";
+    [ObservableProperty] private string _overrideDetails = "";
+    public bool HasOverrides => OverrideHint.Length > 0;
+    private readonly Queue<DateTimeOffset> _externalHits = new();
+    private bool _externalSeen;
 
     private void OnActivity(LiLO.Core.Activity.ActivityEntry e)
     {
         if (e.Kind == LiLO.Core.Activity.ActivityKind.External)
-            ExternalText = $"{e.Text} um {e.At:HH:mm:ss}";
+        {
+            // A single hit can be a false positive; two within two minutes indicate another client.
+            _externalHits.Enqueue(e.At);
+            while (_externalHits.Count > 0 && e.At - _externalHits.Peek() > TimeSpan.FromMinutes(2)) _externalHits.Dequeue();
+            if (_externalHits.Count >= 2 && !_externalSeen) { _externalSeen = true; RefreshAutomation(); }
+        }
         else
-            SetActive($"{e.Text} (automatisch, {e.At:HH:mm:ss})", e.Color);
+            SetActive($"{e.Text} (automatisch)", e.Color);
     }
 
     private void RefreshAutomation()
     {
         var c = _config.Current;
-        var parts = new List<string>();
+        var kinds = new List<string>();
+        var details = new List<string>();
         var triggers = c.TriggerRules.Where(r => r.Enabled).Select(r => r.Name).ToList();
-        if (triggers.Count > 0) parts.Add($"Trigger: {string.Join(", ", triggers)}");
+        if (triggers.Count > 0) { kinds.Add("Trigger"); details.Add($"Trigger: {string.Join(", ", triggers)}"); }
         var schedules = c.ScheduleRules.Where(r => r.Enabled).Select(r => r.Name).ToList();
-        if (schedules.Count > 0) parts.Add($"Zeitplan: {string.Join(", ", schedules)}");
+        if (schedules.Count > 0) { kinds.Add("Zeitpläne"); details.Add($"Zeitpläne: {string.Join(", ", schedules)}"); }
         var gauges = c.Gauges.Where(g => g.Enabled).Select(g => g.Name).ToList();
-        if (gauges.Count > 0) parts.Add($"Live-Anzeige: {string.Join(", ", gauges)}");
-        AutomationText = parts.Count == 0 ? "" : string.Join(" · ", parts);
+        if (gauges.Count > 0) { kinds.Add("Live-Anzeige"); details.Add($"Live-Anzeige: {string.Join(", ", gauges)}"); }
+        if (_externalSeen) { kinds.Add("externe Clients"); details.Add("Die Lampe wurde mehrfach von außerhalb von LiLO verändert."); }
+        OverrideHint = kinds.Count == 0 ? "" : $"Überschreibende Quellen: {string.Join(", ", kinds)}";
+        OverrideDetails = string.Join("\n", details);
     }
     [ObservableProperty] private System.Windows.Media.Brush? _activeBrush;
 
