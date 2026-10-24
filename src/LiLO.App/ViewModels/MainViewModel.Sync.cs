@@ -258,8 +258,28 @@ public sealed partial class MainViewModel
         Devices.CollectionChanged += (_, _) => RefreshSyncLamps();
         RefreshSyncLamps();
         _sync.StatusChanged += (text, running) =>
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { SyncStatus = text; SyncRunning = running; });
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => {
+                SyncStatus = text;
+                SyncRunning = running;
+                if (running) SetActive($"{text} – {SyncModeName()}");
+                else if (ActiveText.StartsWith("Ambilight") || ActiveText.StartsWith("Musik")) SetActive("Manuell");
+            });
     }
+
+    private string SyncModeName() => SyncMode switch
+    {
+        "amb-full" => "ganzer Bildschirm",
+        "amb-gaming" => "Gaming",
+        "amb-top" => "oben",
+        "amb-bottom" => "unten",
+        "amb-left" => "links",
+        "amb-right" => "rechts",
+        "amb-zones" => "Zonen",
+        "amb-custom" => "eigener Bereich",
+        "audio-level" => "Pegel",
+        "audio-beat" => "Beat",
+        _ => "Frequenzen",
+    };
 
     private void RefreshSyncLamps()
     {

@@ -24,6 +24,9 @@ public abstract partial class LightControlViewModel : ObservableObject
         _dialogs = dialogs;
     }
 
+    /// <summary>Raised when the user changes a lamp manually (text, optional color) so the header can show it.</summary>
+    public static event Action<string, RgbColor?>? Activity;
+
     public ObservableCollection<LightPreset> Presets => _presetService.Items;
 
     [ObservableProperty] private bool _isOn;
@@ -55,7 +58,7 @@ public abstract partial class LightControlViewModel : ObservableObject
     partial void OnBrightnessChanged(double value) => Send(d => d.SetBrightnessAsync((int)value, TimeSpan.FromMilliseconds(200)));
     partial void OnKelvinChanged(double value)
     {
-        if (!_suppress) _colorMode = false;
+        if (!_suppress) { _colorMode = false; Activity?.Invoke($"Weiß {(int)value} K", LiLO.Core.Devices.ColorParser.FromKelvin((int)value)); }
         Send(d => d.SetColorTemperatureAsync((int)value, TimeSpan.FromMilliseconds(200)));
     }
 
@@ -64,7 +67,11 @@ public abstract partial class LightControlViewModel : ObservableObject
 
     private void SendHsv()
     {
-        if (!_suppress) _colorMode = true;
+        if (!_suppress)
+        {
+            _colorMode = true;
+            Activity?.Invoke("Farbe", RgbColor.FromHsv(Hue, Saturation, 100));
+        }
         var (h, s) = ((int)Hue, (int)Saturation);
         Send(d => d.SetHsvAsync(h, s, TimeSpan.FromMilliseconds(200)));
     }
@@ -120,6 +127,7 @@ public abstract partial class LightControlViewModel : ObservableObject
         var (h, s, _) = color.ToHsv();
         Quiet(() => { Hue = h; Saturation = s; IsOn = true; });
         _colorMode = true;
+        Activity?.Invoke("Farbe", color);
         Send(async d =>
         {
             await d.SetPowerAsync(true, TimeSpan.FromMilliseconds(200));
@@ -143,6 +151,7 @@ public abstract partial class LightControlViewModel : ObservableObject
             }
         });
         _colorMode = preset.State.Rgb is not null;
+        Activity?.Invoke($"Preset „{preset.Name}“", Swatches.Of(preset.State));
         Send(d => d.ApplyAsync(preset.State, TimeSpan.FromMilliseconds(400)), immediate: true);
     }
 

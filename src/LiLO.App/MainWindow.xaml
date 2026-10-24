@@ -16,6 +16,15 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,0,12" Padding="10,4" CornerRadius="6"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Aktiv:" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <Border Width="14" Height="14" CornerRadius="7" Margin="0,0,6,0" BorderBrush="#888" BorderThickness="1"
+                        Background="{Binding ActiveBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ActiveText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,12">
             <Button Content="Alle an" Padding="12,4" Command="{Binding AllOnCommand}" />
             <Button Content="Alle aus" Padding="12,4" Margin="8,0,0,0" Command="{Binding AllOffCommand}" />

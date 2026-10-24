@@ -40,6 +40,17 @@ public sealed partial class MainViewModel : ObservableObject
         _sync = sync;
         InitSync();
         InitSettings();
+        LightControlViewModel.Activity += (text, color) =>
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => SetActive(text, color));
+    }
+
+    [ObservableProperty] private string _activeText = "Manuell";
+    [ObservableProperty] private System.Windows.Media.Brush? _activeBrush;
+
+    private void SetActive(string text, RgbColor? color = null)
+    {
+        ActiveText = text;
+        ActiveBrush = color is { } c ? Swatches.Solid(c) : null;
     }
 
     private readonly PresetService _presets;
@@ -226,6 +237,7 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             await _animations.StartAsync(flow, AllDevices());
+            SetActive($"Animation „{flow.Name}“");
             StatusText = $"Animation '{flow.Name}' läuft.";
         }
         catch (Exception ex) { StatusText = $"Animation fehlgeschlagen: {ex.Message}"; }
@@ -239,6 +251,7 @@ public sealed partial class MainViewModel : ObservableObject
             await _animations.StopAsync(AllDevices());
             await Task.WhenAll(Devices.Select(d => d.RefreshAsync()));
             StatusText = "Animation gestoppt.";
+            SetActive("Manuell");
         }
         catch (Exception ex) { StatusText = $"Stoppen fehlgeschlagen: {ex.Message}"; }
     }
@@ -387,6 +400,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task ApplySceneAsync(Scene scene)
     {
         await _scenes.ApplyAsync(scene.Id, TimeSpan.FromMilliseconds(500));
+        SetActive($"Szene „{scene.Name}“");
         await Task.WhenAll(Devices.Select(d => d.RefreshAsync()));
     }
 

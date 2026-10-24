@@ -15,6 +15,11 @@ public partial class ColorEdit : UserControl
         nameof(Value), typeof(RgbColor), typeof(ColorEdit),
         new FrameworkPropertyMetadata(new RgbColor(255, 255, 255), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, _) => ((ColorEdit)d).ShowValue()));
 
+    /// <summary>When set, text edits are only taken over via Enter or the apply button, never on focus loss.</summary>
+    public static readonly DependencyProperty RequireConfirmProperty = DependencyProperty.Register(
+        nameof(RequireConfirm), typeof(bool), typeof(ColorEdit),
+        new PropertyMetadata(false, (d, e) => ((ColorEdit)d).Apply.Visibility = (bool)e.NewValue ? Visibility.Visible : Visibility.Collapsed));
+
     private bool _updating;
 
     public ColorEdit()
@@ -22,6 +27,14 @@ public partial class ColorEdit : UserControl
         InitializeComponent();
         ShowValue();
     }
+
+    public bool RequireConfirm
+    {
+        get => (bool)GetValue(RequireConfirmProperty);
+        set => SetValue(RequireConfirmProperty, value);
+    }
+
+    private void Apply_Click(object sender, RoutedEventArgs e) => Commit();
 
     public RgbColor Value
     {
@@ -57,7 +70,15 @@ public partial class ColorEdit : UserControl
         ShowValue();
     }
 
-    private void Box_LostFocus(object sender, RoutedEventArgs e) => Commit();
+    private void Box_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (RequireConfirm)
+        {
+            // Keep the typed text when focus moves to the apply button; otherwise discard it.
+            if (!Apply.IsKeyboardFocusWithin && !Apply.IsMouseOver) ShowValue();
+        }
+        else Commit();
+    }
 
     private void Box_KeyDown(object sender, KeyEventArgs e)
     {

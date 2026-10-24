@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -74,6 +74,7 @@ public sealed partial class MainViewModel
         }));
         await Task.WhenAll(Devices.Select(d => d.RefreshAsync()));
         StatusText = $"Profil '{profile.Name}' auf alle Lampen angewendet.";
+        SetActive($"Profil „{profile.Name}“", Swatches.Of(profile.State));
     }
 
     [RelayCommand]
