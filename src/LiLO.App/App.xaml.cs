@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using System.IO;
+using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using LiLO.App.Services;
@@ -19,6 +20,9 @@ public partial class App : Application
     private IHost? _host;
     private TrayIcon? _tray;
     private Mutex? _singleInstance;
+    private CancellationTokenSource? _activationCts;
+    private MainWindow? _mainWindow;
+    private bool _activationPending;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -27,10 +31,31 @@ public partial class App : Application
         _singleInstance = new Mutex(true, "LiLO.SingleInstance", out var isFirst);
         if (!isFirst)
         {
-            MessageBox.Show("LiLO läuft bereits (siehe Infobereich der Taskleiste).", "LiLO");
+            if (!e.Args.Contains("--minimized"))
+            {
+                try
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    await SingleInstanceActivation.RequestAsync(timeout.Token);
+                }
+                catch (Exception ex) when (ex is IOException or OperationCanceledException or UnauthorizedAccessException)
+                {
+                    ErrorLog.Write(ex);
+                    MessageBox.Show("Die laufende LiLO-Instanz konnte nicht geöffnet werden. Bitte öffne oder beende sie über das Tray-Symbol.", "LiLO");
+                }
+            }
             Shutdown();
             return;
         }
+        _activationCts = new CancellationTokenSource();
+        _ = SingleInstanceActivation.ListenAsync(async () =>
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (_mainWindow is null) _activationPending = true;
+                else TrayIcon.Show(_mainWindow);
+            });
+        }, _activationCts.Token);
         try { AutostartService.MigrateLegacy(); } catch (Exception) { }
         DispatcherUnhandledException += (_, args) => { ErrorLog.Write(args.Exception); args.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, args) => ErrorLog.Write($"FATAL (terminating={args.IsTerminating}): {args.ExceptionObject}");
@@ -76,14 +101,17 @@ public partial class App : Application
         await _host.StartAsync();
 
         var window = _host.Services.GetRequiredService<MainWindow>();
+        _mainWindow = window;
         _tray = new TrayIcon(window, window.ViewModel);
-        if (!e.Args.Contains("--minimized")) window.Show();
+        if (_activationPending) { _activationPending = false; TrayIcon.Show(window); }
+        else if (!e.Args.Contains("--minimized")) window.Show();
         await window.ViewModel.InitializeAsync();
     }
 
     protected override async void OnExit(ExitEventArgs e)
     {
         ErrorLog.Write($"OnExit code={e.ApplicationExitCode}");
+        _activationCts?.Cancel();
         _tray?.Dispose();
         _singleInstance?.Dispose();
         if (_host is not null)

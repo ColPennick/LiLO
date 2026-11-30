@@ -6,11 +6,11 @@ namespace LiLO.Core.Audio;
 
 public sealed record BandLevels(double Bass, double Mid, double High);
 
-/// <summary>FFT-based band analyzer with automatic gain (each band is normalised against its decaying peak).</summary>
+/// <summary>FFT-based band analyzer with a shared decaying peak, preserving relative band strengths.</summary>
 public sealed class SpectrumAnalyzer
 {
     public const int FftSize = 2048;
-    private readonly double[] _peak = [1e-3, 1e-3, 1e-3];
+    private double _peak = 1e-3;
     private readonly double _peakDecay;
 
     public SpectrumAnalyzer(double peakDecay = 0.995) => _peakDecay = peakDecay;
@@ -26,13 +26,8 @@ public sealed class SpectrumAnalyzer
 
         var hz = (double)sampleRate / FftSize;
         var raw = new[] { Band(data, hz, 20, 250), Band(data, hz, 250, 4000), Band(data, hz, 4000, 16000) };
-        var result = new double[3];
-        for (var i = 0; i < 3; i++)
-        {
-            _peak[i] = Math.Max(Math.Max(raw[i], 1e-3), _peak[i] * _peakDecay);
-            result[i] = Math.Clamp(raw[i] / _peak[i], 0, 1);
-        }
-        return new(result[0], result[1], result[2]);
+        _peak = Math.Max(Math.Max(raw.Max(), 1e-3), _peak * _peakDecay);
+        return new(Math.Clamp(raw[0] / _peak, 0, 1), Math.Clamp(raw[1] / _peak, 0, 1), Math.Clamp(raw[2] / _peak, 0, 1));
     }
 
     private static double Band(Complex[] spectrum, double hzPerBin, double lowHz, double highHz)
@@ -40,9 +35,9 @@ public sealed class SpectrumAnalyzer
         var lo = Math.Max(1, (int)(lowHz / hzPerBin));
         var hi = Math.Min(FftSize / 2 - 1, (int)(highHz / hzPerBin));
         if (hi < lo) return 0;
-        double sum = 0;
-        for (var i = lo; i <= hi; i++) sum += spectrum[i].Magnitude;
-        return sum / (hi - lo + 1) / FftSize * 4;
+        double energy = 0;
+        for (var i = lo; i <= hi; i++) energy += spectrum[i].Magnitude * spectrum[i].Magnitude;
+        return Math.Sqrt(energy) / FftSize * 4;
     }
 
     /// <summary>In-place radix-2 Cooley-Tukey FFT.</summary>
@@ -76,6 +71,7 @@ public sealed class SpectrumAnalyzer
 }
 
 public enum AudioVisualMode { Level, Spectrum, Beat }
+public enum AudioResponse { Calm, Balanced, Vivid }
 
 /// <summary>
 /// Three user colors per mode. Level: quiet, medium, loud. Spectrum: bass, mid, high. Beat: colors cycled on each beat.
@@ -106,6 +102,12 @@ public sealed record AudioVisualizerSettings
 
     /// <summary>Input gain multiplier (0.5 = less sensitive, 2 = more sensitive).</summary>
     public double Sensitivity { get; init; } = 1.0;
+    public bool AutoGain { get; init; } = true;
+    public AudioResponse Response { get; init; } = AudioResponse.Balanced;
+    /// <summary>Silence threshold applied to the raw RMS signal (0..1).</summary>
+    public double NoiseGate { get; init; } = 0.0005;
+    public bool FollowBrightness { get; init; }
+    public int MaxBrightness { get; init; } = 100;
 
     /// <summary>Custom colors for the selected mode; null keeps the built-in color scheme.</summary>
     public ColorTrio? Colors { get; init; }
@@ -117,14 +119,16 @@ public sealed class AudioVisualizer
     private readonly IAudioSource _source;
 
     public AudioVisualizer(IAudioSource source) => _source = source;
+    public event Action<double>? InputLevelChanged;
 
-    public async Task RunAsync(AudioVisualizerSettings settings, IReadOnlyList<IColorSink> sinks, CancellationToken ct)
+    public async Task RunAsync(AudioVisualizerSettings settings, IReadOnlyList<IColorSink> sinks, CancellationToken ct, Func<AudioVisualizerSettings>? currentSettings = null)
     {
         var ring = new float[SpectrumAnalyzer.FftSize];
         var gate = new object();
         long lastFrame = 0;
         var sampleRate = 48000;
 
+        using var captureCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var capture = _source.RunAsync(frame =>
         {
             lock (gate)
@@ -136,22 +140,33 @@ public sealed class AudioVisualizer
                 lastFrame = Environment.TickCount64;
             }
             return ValueTask.CompletedTask;
-        }, ct);
+        }, captureCts.Token);
 
         var spectrum = new SpectrumAnalyzer();
         var beats = new BeatDetector();
-        var gain = Math.Clamp(settings.Sensitivity, 0.1, 5);
+        var autoGain = new AudioGainController();
+        var interval = 1.0 / Math.Clamp(settings.TargetFps, 5, 60);
+        var relativeLevel = new RelativeAudioLevel(1.0 / interval);
         double level = 0, envelope = 0, hue = 0;
+        (double R, double G, double B)? smoothedColor = null;
         var beatIndex = 0;
         var buffer = new float[ring.Length];
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1.0 / Math.Clamp(settings.TargetFps, 5, 60)));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(interval));
         RgbColor? last = null;
+        int? lastBrightness = null;
+        long lastMeter = 0;
 
         try
         {
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
-                if (capture.IsFaulted) await capture.ConfigureAwait(false);
+                settings = currentSettings?.Invoke() ?? settings;
+                var sensitivity = Math.Clamp(settings.Sensitivity, 0.1, 20);
+                if (capture.IsCompleted)
+                {
+                    await capture.ConfigureAwait(false);
+                    throw new InvalidOperationException("Die Audioaufnahme wurde unerwartet beendet.");
+                }
                 int rate;
                 bool silent;
                 lock (gate)
@@ -161,15 +176,25 @@ public sealed class AudioVisualizer
                     silent = Environment.TickCount64 - lastFrame > 400;
                 }
                 if (silent) Array.Clear(buffer);
+                var inputRms = AudioAnalysis.Rms(buffer.AsSpan(buffer.Length - 1024));
+                var gateLevel = Math.Clamp(settings.NoiseGate, 0, 1);
+                var gated = inputRms <= gateLevel;
+                var gain = sensitivity * (settings.AutoGain ? autoGain.Update(inputRms, gateLevel, interval) : 1);
+                if (gated) Array.Clear(buffer);
                 for (var i = 0; i < buffer.Length; i++) buffer[i] = (float)Math.Clamp(buffer[i] * gain, -1, 1);
+                if (Environment.TickCount64 - lastMeter >= 100)
+                {
+                    InputLevelChanged?.Invoke(inputRms);
+                    lastMeter = Environment.TickCount64;
+                }
 
                 RgbColor color;
                 switch (settings.Mode)
                 {
                     case AudioVisualMode.Level:
                     {
-                        var target = AudioAnalysis.RmsToLevel(AudioAnalysis.Rms(buffer.AsSpan(buffer.Length - 1024)));
-                        level = target > level ? target : level * 0.85 + target * 0.15;
+                        var target = relativeLevel.Update(inputRms, gated || silent);
+                        level += (target - level) * (target > level ? 0.65 : 0.35);
                         var c = settings.Colors is { } custom ? ColorParser.Lerp(custom.ToList(), level) : AudioAnalysis.LevelToColor(level);
                         var s = 0.15 + 0.85 * level;
                         color = new RgbColor((byte)(c.R * s), (byte)(c.G * s), (byte)(c.B * s));
@@ -192,19 +217,44 @@ public sealed class AudioVisualizer
                             hue = (hue + 47) % 360;
                             beatIndex = (beatIndex + 1) % 3;
                         }
-                        else envelope *= 0.82;
+                        else envelope *= settings.Response switch { AudioResponse.Calm => 0.92, AudioResponse.Vivid => 0.68, _ => 0.82 };
                         var c = settings.Colors is { } palette ? palette.ToList()[beatIndex] : RgbColor.FromHsv((int)hue, 100, 100);
                         color = new RgbColor((byte)(c.R * envelope), (byte)(c.G * envelope), (byte)(c.B * envelope));
                         break;
                     }
                 }
 
+                var maxBrightness = Math.Clamp(settings.MaxBrightness, 1, 100);
+                var brightnessLevel = settings.Mode == AudioVisualMode.Beat
+                    ? envelope : AudioAnalysis.RmsToLevel(AudioAnalysis.Rms(buffer.AsSpan(buffer.Length - 1024)));
+                var targetBrightness = settings.FollowBrightness
+                    ? Math.Clamp((int)Math.Round(brightnessLevel * maxBrightness), 1, maxBrightness)
+                    : maxBrightness;
+                if (lastBrightness is null || Math.Abs(targetBrightness - lastBrightness.Value) >= (settings.FollowBrightness ? 2 : 1))
+                {
+                    foreach (var sink in sinks.OfType<IBrightnessSink>())
+                        await sink.SetBrightnessAsync(targetBrightness, ct).ConfigureAwait(false);
+                    lastBrightness = targetBrightness;
+                }
+
+                var weight = settings.Response switch { AudioResponse.Calm => 0.18, AudioResponse.Vivid => 0.8, _ => 0.45 };
+                var previous = smoothedColor ?? (color.R, color.G, color.B);
+                var current = (R: previous.R + (color.R - previous.R) * weight,
+                    G: previous.G + (color.G - previous.G) * weight, B: previous.B + (color.B - previous.B) * weight);
+                smoothedColor = current;
+                color = new RgbColor((byte)Math.Round(current.R), (byte)Math.Round(current.G), (byte)Math.Round(current.B));
                 if (last is { } l && Math.Max(Math.Abs(l.R - color.R), Math.Max(Math.Abs(l.G - color.G), Math.Abs(l.B - color.B))) < 4) continue;
                 last = color;
                 await Task.WhenAll(sinks.Select(s => PushSafe(s, color, ct))).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) { }
+        finally
+        {
+            captureCts.Cancel();
+            try { await capture.ConfigureAwait(false); }
+            catch (OperationCanceledException) when (captureCts.IsCancellationRequested) { }
+        }
     }
 
     private static async Task PushSafe(IColorSink sink, RgbColor color, CancellationToken ct)

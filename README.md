@@ -19,12 +19,13 @@ Lokale Windows-Anwendung zur Steuerung von Lichtquellen – ohne Cloud, ohne Her
 - **Szenen und Animationen:** Zustände speichern/laden, lampenseitige Farbabläufe
 - **Profile und Farben:** Profile anlegen, bearbeiten, duplizieren, löschen; Farbfelder überall; Eingabe als Hex, RGB, HSV oder Farbname; eigene Farben für Musik-Modi und Ambilight-Sättigung; Sync-Profile speichern
 - **Einstellungen:** Geräteverwaltung, Farbschema, Autostart, Tray-Verhalten; Export/Import der gesamten Konfiguration sowie einzelner Profile
-- **Ambilight:** ganzer Bildschirm, Bereiche (oben/unten/links/rechts), Zonen für mehrere Lampen, Gaming-Modus (bis 30 FPS); Monitorauswahl bei mehreren Bildschirmen, frei aufziehbarer Bildbereich (z. B. für Teamfarben) mit Durchschnitts- oder dominanter Farbe und Filter für graue Pixel; die Lampenhelligkeit folgt dem Bild, bei schwarzem Bild wahlweise minimal dimmen, ausschalten oder halten (mit einstellbarer Schwelle)
+- **Ambilight:** ganzer Bildschirm, Bereiche (oben/unten/links/rechts), Zonen für mehrere Lampen, Gaming-Modus (bis 30 FPS); Monitorauswahl bei mehreren Bildschirmen, frei aufziehbarer Bildbereich (z. B. für Teamfarben) mit Durchschnitts- oder dominanter Farbe und Filter für graue Pixel. Die Helligkeit kann fest eingestellt werden oder zwischen Mindest- und Maximalwert der Bildhelligkeit folgen. Im bildabhängigen Modus kann die Lampe bei dunklem Bild wahlweise minimal dimmen, ausschalten oder halten (mit einstellbarer Schwelle). Die Helligkeit wird unabhängig vom Farbfilter über den ausgewählten Bereich gemessen.
+- **Musik:** Windows-Wiedergabe oder Mikrofon mit auswählbarem Audiogerät, alternativ eine einzelne Anwendung. Automatische Pegelanpassung gleicht unterschiedliche Lautstärken aus, ohne die Wiedergabe zu verändern. Im Pegelmodus beziehen sich die Farben für leise und laut auf den jüngsten Musikverlauf statt auf absolute Lautstärke; bei gleichmäßigem Material bleiben die Farben entsprechend ruhiger. Die Lichtwirkung ist zwischen ruhig, ausgewogen und lebendig wählbar. Rauschschwelle und Eingangspegel sind unter erweiterten Einstellungen verfügbar; die voreingestellte Rauschschwelle unterscheidet Mikrofon und digitale Quellen, wird aber nicht automatisch eingemessen. Die Auswahl und Einstellungen lassen sich in Sync-Profilen speichern. Anwendungs-Audio nutzt die Windows-Prozessaufnahme und keine einzelne Geräteauswahl.
 - **Musik:** Pegel, Frequenzbänder (Bass/Mitten/Höhen) und Beat-Impulse; Quellen: Windows-Wiedergabe, Mikrofon oder einzelne Anwendung
 - **Live-Anzeigen:** Messwerte (CPU, RAM, Akku, Datenträger …) als fließender Farbverlauf
 - **Trigger (WENN → DANN):** Netzwerk, CPU/RAM, Prozess gestartet/beendet, Akku, Netzteil, Sitzung gesperrt, Leerlauf, Download fertig u. a.
 - **Zeitpläne:** zeitgesteuerte Regeln (z. B. 6500 K morgens, 2700 K abends)
-- **Komfort:** Hell/Dunkel-Design, Tray-Icon, Autostart, einzelne Instanz
+- **Komfort:** Hell/Dunkel-Design, Tray-Icon, Autostart, einzelne Instanz; ein erneuter Start öffnet das bereits laufende Fenster
 
 ## Voraussetzungen
 

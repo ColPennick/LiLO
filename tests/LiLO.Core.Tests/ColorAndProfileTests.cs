@@ -94,13 +94,19 @@ public class ColorAndProfileTests
         var config = new AppConfiguration
         {
             Settings = new AppSettings { Theme = "Dark", CloseToTray = false },
-            SyncProfiles = [new LiLO.Core.Sync.SyncProfile("Party", new LiLO.Core.Sync.SyncSettings { CustomColors = true, Saturation = 1.4 })],
+            SyncProfiles = [new LiLO.Core.Sync.SyncProfile("Party", new LiLO.Core.Sync.SyncSettings { CustomColors = true, Saturation = 1.4, AudioDeviceId = "device-1", AudioAutoGain = false, AudioAutomaticNoiseGate = false, AudioResponse = AudioResponse.Vivid, AudioNoiseGate = 0.002, AudioFollowBrightness = true })],
         };
         var back = ProfileTransfer.ImportConfiguration(ProfileTransfer.ExportConfiguration(config));
         Assert.Equal("Dark", back.Settings.Theme);
         Assert.False(back.Settings.CloseToTray);
         Assert.Equal(1.4, back.SyncProfiles.Single().Settings.Saturation);
         Assert.True(back.SyncProfiles.Single().Settings.CustomColors);
+        Assert.Equal("device-1", back.SyncProfiles.Single().Settings.AudioDeviceId);
+        Assert.False(back.SyncProfiles.Single().Settings.AudioAutoGain);
+        Assert.False(back.SyncProfiles.Single().Settings.AudioAutomaticNoiseGate);
+        Assert.Equal(AudioResponse.Vivid, back.SyncProfiles.Single().Settings.AudioResponse);
+        Assert.Equal(0.002, back.SyncProfiles.Single().Settings.AudioNoiseGate);
+        Assert.True(back.SyncProfiles.Single().Settings.AudioFollowBrightness);
     }
 
     [Fact]

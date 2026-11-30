@@ -88,13 +88,17 @@ public static class ColorAnalyzer
     /// (0..1) are ignored unless nothing else is left.
     /// </summary>
     public static RgbColor Sample(ScreenFrame frame, ScreenRegion region, NormalizedRect? rect, ZoneColorMode mode, double minSaturation, int step)
+        => Analyze(frame, region, rect, mode, minSaturation, step).Color;
+
+    /// <summary>Measures brightness over all pixels, independently of the color filter and color mode.</summary>
+    public static (RgbColor Color, double Brightness) Analyze(ScreenFrame frame, ScreenRegion region, NormalizedRect? rect, ZoneColorMode mode, double minSaturation, int step)
     {
         var (x0, y0, x1, y1) = rect is null ? Bounds(frame, region) : Bounds(frame, rect);
         if (x1 - x0 < 24 || y1 - y0 < 24) step = 1;
         step = Math.Max(1, step);
 
         var bins = new (double W, long R, long G, long B, long N)[12];
-        long r = 0, g = 0, b = 0, n = 0, fr = 0, fg = 0, fb = 0, fn = 0;
+        long r = 0, g = 0, b = 0, n = 0, fr = 0, fg = 0, fb = 0, fn = 0, brightness = 0;
         for (var y = y0; y < y1; y += step)
         {
             var row = y * frame.Stride;
@@ -104,6 +108,7 @@ public static class ColorAnalyzer
                 int pb = frame.Bgra[i], pg = frame.Bgra[i + 1], pr = frame.Bgra[i + 2];
                 fr += pr; fg += pg; fb += pb; fn++;
                 var max = Math.Max(pr, Math.Max(pg, pb));
+                brightness += max;
                 var min = Math.Min(pr, Math.Min(pg, pb));
                 var sat = max == 0 ? 0 : (max - min) / (double)max;
                 if (sat < minSaturation) continue;
@@ -124,10 +129,11 @@ public static class ColorAnalyzer
             var best = 0;
             for (var k = 1; k < bins.Length; k++) if (bins[k].W > bins[best].W) best = k;
             var s = bins[best];
-            if (s.N > 0) return new RgbColor((byte)(s.R / s.N), (byte)(s.G / s.N), (byte)(s.B / s.N));
+            if (s.N > 0) return (new RgbColor((byte)(s.R / s.N), (byte)(s.G / s.N), (byte)(s.B / s.N)), fn == 0 ? 0 : brightness / (double)fn);
         }
-        if (n > 0) return new RgbColor((byte)(r / n), (byte)(g / n), (byte)(b / n));
-        return fn == 0 ? default : new RgbColor((byte)(fr / fn), (byte)(fg / fn), (byte)(fb / fn));
+        var color = n > 0 ? new RgbColor((byte)(r / n), (byte)(g / n), (byte)(b / n))
+            : fn == 0 ? default : new RgbColor((byte)(fr / fn), (byte)(fg / fn), (byte)(fb / fn));
+        return (color, fn == 0 ? 0 : brightness / (double)fn);
     }
 
     private static int HueBin(int r, int g, int b, int max, int min)
@@ -178,6 +184,7 @@ public sealed record AmbilightSettings
 
     /// <summary>Color saturation factor: 1 = unchanged, above 1 = more vivid, below 1 = paler.</summary>
     public double Saturation { get; init; } = 1.0;
+    public double? MinSaturationOverride { get; init; }
 
     /// <summary>Lamp brightness follows the scene brightness (needs a sink that supports brightness).</summary>
     public bool FollowBrightness { get; init; } = true;
@@ -213,29 +220,34 @@ public sealed class AmbilightEngine
 
     public AmbilightEngine(IScreenCaptureSource capture) => _capture = capture;
 
-    public async Task RunAsync(AmbilightSettings settings, IReadOnlyList<AmbilightZone> zones, CancellationToken ct)
+    public async Task RunAsync(AmbilightSettings settings, IReadOnlyList<AmbilightZone> zones, CancellationToken ct, Func<AmbilightSettings>? currentSettings = null)
     {
         _capture.SelectMonitor(settings.Monitor);
         var smoothed = new (double R, double G, double B)?[zones.Count];
+        var brightness = new double?[zones.Count];
         var states = zones.Select(_ => new ZoneState()).ToArray();
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1.0 / Math.Clamp(settings.TargetFps, 1, 60)));
 
         while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
         {
+            settings = currentSettings?.Invoke() ?? settings;
             var frame = await _capture.CaptureAsync(ct).ConfigureAwait(false);
             if (frame is null) continue;
 
             for (var i = 0; i < zones.Count; i++)
             {
                 var z = zones[i];
-                var raw = ColorAnalyzer.Sample(frame, z.Region, z.Rect, z.Mode, z.MinSaturation, settings.SampleStep);
+                var sample = ColorAnalyzer.Analyze(frame, z.Region, z.Rect, z.Mode, settings.MinSaturationOverride ?? z.MinSaturation, settings.SampleStep);
+                var raw = sample.Color;
                 var a = Math.Clamp(settings.Smoothing, 0, 0.95);
                 var prev = smoothed[i] ?? (raw.R, raw.G, raw.B);
                 var cur = (R: prev.R * a + raw.R * (1 - a), G: prev.G * a + raw.G * (1 - a), B: prev.B * a + raw.B * (1 - a));
                 smoothed[i] = cur;
+                var currentBrightness = (brightness[i] ?? sample.Brightness) * a + sample.Brightness * (1 - a);
+                brightness[i] = currentBrightness;
 
                 var state = states[i];
-                var ok = await UpdateZoneAsync(z.Sink, state, cur, settings, ct).ConfigureAwait(false);
+                var ok = await UpdateZoneAsync(z.Sink, state, cur, currentBrightness, settings, ct).ConfigureAwait(false);
                 if (!ok) { state.SentColor = null; state.SentBrightness = null; } // retry on next frame
             }
         }
@@ -249,15 +261,25 @@ public sealed class AmbilightEngine
     }
 
     /// <summary>Returns false if sending failed.</summary>
-    private static async Task<bool> UpdateZoneAsync(IColorSink sink, ZoneState st, (double R, double G, double B) cur, AmbilightSettings s, CancellationToken ct)
+    private static async Task<bool> UpdateZoneAsync(IColorSink sink, ZoneState st, (double R, double G, double B) cur, double brightness, AmbilightSettings s, CancellationToken ct)
     {
         try
         {
             var max = Math.Max(cur.R, Math.Max(cur.G, cur.B));
             var color = new RgbColor((byte)Math.Round(cur.R), (byte)Math.Round(cur.G), (byte)Math.Round(cur.B));
 
-            if (!s.FollowBrightness || sink is not IBrightnessSink lamp)
+            if (!s.FollowBrightness || sink is not IBrightnessSink)
             {
+                if (sink is IBrightnessSink fixedLamp)
+                {
+                    if (st.Off)
+                    {
+                        await fixedLamp.SetPowerAsync(true, ct).ConfigureAwait(false);
+                        st.Off = false;
+                        st.SentBrightness = null;
+                    }
+                    await SetBrightnessIfChangedAsync(fixedLamp, st, s.MaxBrightness, ct, 1).ConfigureAwait(false);
+                }
                 color = ColorParser.Saturate(color, s.Saturation);
                 if (st.SentColor is { } last && MaxDelta(last, color) < s.MinChange) return true;
                 st.SentColor = color;
@@ -265,11 +287,14 @@ public sealed class AmbilightEngine
                 return true;
             }
 
+            var lamp = (IBrightnessSink)sink;
             // The lamp treats RGB as hue/saturation only (brightness is separate), so a dark scene would
             // otherwise light up at full brightness. Send the color at full value plus the scene brightness.
-            var value = max / 255.0 * 100;
+            var value = brightness / 255.0 * 100;
             var threshold = Math.Clamp(s.DarkThreshold, 0, 50);
             st.Dark = st.Dark ? value < threshold + 2 : value < threshold;
+            var maxB = Math.Clamp(s.MaxBrightness, 1, 100);
+            var minB = Math.Clamp(s.MinBrightness, 1, maxB);
 
             if (st.Dark)
             {
@@ -281,7 +306,7 @@ public sealed class AmbilightEngine
                     case DarkBehavior.Hold:
                         return true;
                     default:
-                        await SetBrightnessIfChangedAsync(lamp, st, s.MinBrightness, ct).ConfigureAwait(false);
+                        await SetBrightnessIfChangedAsync(lamp, st, minB, ct).ConfigureAwait(false);
                         return true;
                 }
             }
@@ -293,9 +318,7 @@ public sealed class AmbilightEngine
                 st.SentBrightness = null;
             }
 
-            var t = Math.Sqrt(Math.Clamp(value / 50.0, 0, 1));
-            var minB = Math.Clamp(s.MinBrightness, 1, 100);
-            var maxB = Math.Clamp(s.MaxBrightness, minB, 100);
+            var t = Math.Clamp(value / 100.0, 0, 1);
             await SetBrightnessIfChangedAsync(lamp, st, (int)Math.Round(minB + (maxB - minB) * t), ct).ConfigureAwait(false);
 
             var k = 255.0 / Math.Max(1.0, max);
@@ -312,10 +335,10 @@ public sealed class AmbilightEngine
         }
     }
 
-    private static async Task SetBrightnessIfChangedAsync(IBrightnessSink lamp, ZoneState st, int percent, CancellationToken ct)
+    private static async Task SetBrightnessIfChangedAsync(IBrightnessSink lamp, ZoneState st, int percent, CancellationToken ct, int minChange = 2)
     {
         percent = Math.Clamp(percent, 1, 100);
-        if (st.SentBrightness is { } b && Math.Abs(b - percent) < 2) return;
+        if (st.SentBrightness is { } b && Math.Abs(b - percent) < minChange) return;
         st.SentBrightness = percent;
         await lamp.SetBrightnessAsync(percent, ct).ConfigureAwait(false);
     }

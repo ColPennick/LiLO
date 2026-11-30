@@ -244,31 +244,28 @@
                         <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding SyncLamps}" DisplayMemberPath="Name" SelectedValuePath="Id"
                                   SelectedValue="{Binding SyncLampId}" IsEnabled="{Binding SyncIdle}" />
 
-                        <TextBlock Grid.Row="2" Text="Audioquelle (Musik)" />
+                        <TextBlock Grid.Row="2" Text="Audioquelle (Musik)" Visibility="{Binding SyncIsAudio, Converter={StaticResource BoolToVis}}" />
                         <ComboBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding AudioSources}" DisplayMemberPath="Label" SelectedValuePath="Kind"
-                                  SelectedValue="{Binding SyncAudioSource}" IsEnabled="{Binding SyncIdle}" />
+                                  SelectedValue="{Binding SyncAudioSource}" IsEnabled="{Binding SyncIdle}" Visibility="{Binding SyncIsAudio, Converter={StaticResource BoolToVis}}" />
 
                         <TextBlock Grid.Row="3" Text="Anwendung" Visibility="{Binding SyncAppSelected, Converter={StaticResource BoolToVis}}" />
-                        <DockPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Visibility="{Binding SyncAppSelected, Converter={StaticResource BoolToVis}}">
+                        <DockPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Visibility="{Binding SyncAppSelected, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding SyncIsAudio}">
                             <Button DockPanel.Dock="Right" Content="Aktualisieren" Margin="8,4,0,4" Padding="10,3" Command="{Binding RefreshAudioAppsCommand}" IsEnabled="{Binding SyncIdle}" />
                             <ComboBox ItemsSource="{Binding AudioApps}" DisplayMemberPath="Display" SelectedValuePath="ProcessName"
                                       SelectedValue="{Binding SyncAudioApp}" IsEnabled="{Binding SyncIdle}" />
                         </DockPanel>
-                        <TextBlock Grid.Row="4" Text="Helligkeit" />
-                        <Slider Grid.Row="4" Grid.Column="1" Minimum="1" Maximum="100" Value="{Binding SyncBrightness}" IsEnabled="{Binding SyncIdle}" />
+                        <TextBlock Grid.Row="4" Text="{Binding SyncBrightnessLabel}" />
+                        <Slider Grid.Row="4" Grid.Column="1" Minimum="1" Maximum="100" Value="{Binding SyncBrightness}" />
                         <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding SyncBrightness, StringFormat={}{0} %}" HorizontalAlignment="Right" />
 
-                        <TextBlock Grid.Row="5" Text="Bilder pro Sekunde" />
-                        <Slider Grid.Row="5" Grid.Column="1" Minimum="5" Maximum="30" Value="{Binding SyncFps}" IsSnapToTickEnabled="True" TickFrequency="1" IsEnabled="{Binding SyncIdle}" />
-                        <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding SyncFps}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Row="5" Text="Bilder pro Sekunde" Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
+                        <Slider Grid.Row="5" Grid.Column="1" Minimum="5" Maximum="30" Value="{Binding SyncFps}" IsSnapToTickEnabled="True" TickFrequency="1" IsEnabled="{Binding SyncIdle}" Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding SyncFps}" HorizontalAlignment="Right" Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
 
-                        <TextBlock Grid.Row="6" Text="Glättung (Ambilight)" />
-                        <Slider Grid.Row="6" Grid.Column="1" Minimum="0" Maximum="90" Value="{Binding SyncSmoothing}" IsEnabled="{Binding SyncIdle}" />
-                        <TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding SyncSmoothing, StringFormat={}{0:0} %}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Row="6" Text="Glättung (Ambilight)" Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
+                        <Slider Grid.Row="6" Grid.Column="1" Minimum="0" Maximum="90" Value="{Binding SyncSmoothing}" IsEnabled="{Binding SyncCanAdjustSmoothing}" ToolTip="Im Gaming-Modus ist die Glättung fest auf einen niedrigen Wert eingestellt." Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding SyncSmoothing, StringFormat={}{0:0} %}" HorizontalAlignment="Right" Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
 
-                        <TextBlock Grid.Row="7" Text="Empfindlichkeit (Musik)" />
-                        <Slider Grid.Row="7" Grid.Column="1" Minimum="0.3" Maximum="4" Value="{Binding SyncSensitivity}" IsEnabled="{Binding SyncIdle}" />
-                        <TextBlock Grid.Row="7" Grid.Column="2" Text="{Binding SyncSensitivity, StringFormat={}{0:0.0}×}" HorizontalAlignment="Right" />
                     </Grid>
 
                     <StackPanel Margin="0,10,0,0">
@@ -292,33 +289,74 @@
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding SyncMinSaturation, StringFormat={}{0:0} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
                                 <TextBlock DockPanel.Dock="Left" Text="Graue Pixel ignorieren" Width="170" VerticalAlignment="Center" />
-                                <Slider Minimum="0" Maximum="90" Value="{Binding SyncMinSaturation}" IsEnabled="{Binding SyncIdle}" Margin="0,6" />
+                                <Slider Minimum="0" Maximum="90" Value="{Binding SyncMinSaturation}" Margin="0,6" />
                             </DockPanel>
-                            <CheckBox Content="Helligkeit folgt dem Bild (dunkles Bild = dunkle Lampe)" IsChecked="{Binding SyncFollowBrightness}" IsEnabled="{Binding SyncIdle}" Margin="0,8,0,4" />
+                            <CheckBox Content="Helligkeit dem Bild anpassen" IsChecked="{Binding SyncFollowBrightness}" Margin="0,8,0,4" />
+                            <TextBlock Text="Aus: feste Helligkeit. Ein: Bildhelligkeit zwischen Mindest- und Maximalwert."
+                                       TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
                             <StackPanel IsEnabled="{Binding SyncFollowBrightness}">
                                 <DockPanel Margin="0,4">
                                     <TextBlock DockPanel.Dock="Left" Text="Bei dunklem Bild" Width="170" VerticalAlignment="Center" />
                                     <ComboBox ItemsSource="{Binding SyncDarkChoices}" DisplayMemberPath="Label" SelectedValuePath="Mode"
-                                              SelectedValue="{Binding SyncDark}" IsEnabled="{Binding SyncIdle}" />
+                                              SelectedValue="{Binding SyncDark}" />
                                 </DockPanel>
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding SyncDarkThreshold, StringFormat={}{0:0} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
                                     <TextBlock DockPanel.Dock="Left" Text="Dunkel-Schwelle" Width="170" VerticalAlignment="Center" />
-                                    <Slider Minimum="0" Maximum="30" Value="{Binding SyncDarkThreshold}" IsEnabled="{Binding SyncIdle}" Margin="0,6" />
+                                    <Slider Minimum="0" Maximum="30" Value="{Binding SyncDarkThreshold}" Margin="0,6" />
                                 </DockPanel>
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding SyncMinBrightness, StringFormat={}{0:0} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
                                     <TextBlock DockPanel.Dock="Left" Text="Mindesthelligkeit" Width="170" VerticalAlignment="Center" />
-                                    <Slider Minimum="1" Maximum="50" Value="{Binding SyncMinBrightness}" IsEnabled="{Binding SyncIdle}" Margin="0,6" />
+                                    <Slider Minimum="1" Maximum="50" Value="{Binding SyncMinBrightness}" Margin="0,6" />
                                 </DockPanel>
                             </StackPanel>
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding SyncSaturation, StringFormat={}{0:0} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
                                 <TextBlock DockPanel.Dock="Left" Text="Farbsättigung" Width="170" VerticalAlignment="Center" />
-                                <Slider Minimum="0" Maximum="200" Value="{Binding SyncSaturation}" IsEnabled="{Binding SyncIdle}" Margin="0,6" />
+                                <Slider Minimum="0" Maximum="200" Value="{Binding SyncSaturation}" Margin="0,6" />
                             </DockPanel>
                         </StackPanel>
                         <StackPanel Visibility="{Binding SyncIsAudio, Converter={StaticResource BoolToVis}}">
+                            <DockPanel Margin="0,4" Visibility="{Binding SyncEndpointSelected, Converter={StaticResource BoolToVis}}">
+                                <Button DockPanel.Dock="Right" Content="Neu laden" Margin="8,0,0,0" Padding="10,3" Command="{Binding RefreshAudioDevicesCommand}" IsEnabled="{Binding SyncIdle}" />
+                                <TextBlock DockPanel.Dock="Left" Text="Audiogerät" Width="170" VerticalAlignment="Center" />
+                                <ComboBox ItemsSource="{Binding AudioDevices}" DisplayMemberPath="Name" SelectedValuePath="Id"
+                                          SelectedValue="{Binding SyncAudioDeviceId}" IsEnabled="{Binding SyncIdle}" />
+                            </DockPanel>
+                            <DockPanel Margin="0,4">
+                                <TextBlock DockPanel.Dock="Left" Text="Lichtwirkung" Width="170" VerticalAlignment="Center" />
+                                <ComboBox ItemsSource="{Binding SyncAudioResponses}" DisplayMemberPath="Label" SelectedValuePath="Mode" SelectedValue="{Binding SyncAudioResponse}" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding SyncAudioSignalText}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4" />
+                            <CheckBox Content="Lampenhelligkeit dem Audiopegel anpassen" IsChecked="{Binding SyncAudioFollowBrightness}" Margin="0,4" />
+                            <TextBlock Text="Die automatische Pegelanpassung verändert nicht die Wiedergabelautstärke."
+                                       TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,6" />
+                            <Expander Header="Erweiterte Audio-Einstellungen" Margin="0,4,0,8">
+                                <StackPanel>
+                                    <CheckBox Content="Pegel automatisch anpassen" IsChecked="{Binding SyncAudioAutoGain}" Margin="0,6,0,4" />
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SyncSensitivity, StringFormat={}{0:0.0}×}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock DockPanel.Dock="Left" Text="Verstärkung" Width="170" VerticalAlignment="Center" />
+                                        <Slider Minimum="0.1" Maximum="20" Value="{Binding SyncSensitivity}" Margin="0,6" />
+                                    </DockPanel>
+                                    <CheckBox Content="Rauschschwelle: Voreinstellung für die Quelle" IsChecked="{Binding SyncAudioAutomaticNoiseGate}" Margin="0,4" />
+                                    <DockPanel>
+                                        <DockPanel.Style>
+                                            <Style TargetType="DockPanel">
+                                                <Style.Triggers><DataTrigger Binding="{Binding SyncAudioAutomaticNoiseGate}" Value="True"><Setter Property="IsEnabled" Value="False" /></DataTrigger></Style.Triggers>
+                                            </Style>
+                                        </DockPanel.Style>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SyncAudioNoiseGate, StringFormat={}{0:0.00} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock DockPanel.Dock="Left" Text="Rauschschwelle" Width="170" VerticalAlignment="Center" />
+                                        <Slider Minimum="0" Maximum="2" TickFrequency="0.01" IsSnapToTickEnabled="True" Value="{Binding SyncAudioNoiseGate}" Margin="0,6" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,4">
+                                        <TextBlock DockPanel.Dock="Left" Text="Eingangspegel (log.)" Width="170" VerticalAlignment="Center" />
+                                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding SyncAudioLevel}" Height="12" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Expander>
                             <CheckBox Content="Eigene Farben für diesen Musik-Modus" IsChecked="{Binding SyncCustomColors}" IsEnabled="{Binding SyncIdle}" Margin="0,4,0,6" />
                             <Grid IsEnabled="{Binding SyncCustomColors}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="170" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

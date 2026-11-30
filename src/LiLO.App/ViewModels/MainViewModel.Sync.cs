@@ -15,6 +15,7 @@ public sealed record AudioSourceChoice(AudioSourceKind Kind, string Label);
 public sealed record MonitorChoice(int Index, string Label);
 public sealed record DarkChoice(LiLO.Core.Ambilight.DarkBehavior Mode, string Label);
 public sealed record ColorModeChoice(LiLO.Core.Ambilight.ZoneColorMode Mode, string Label);
+public sealed record AudioResponseChoice(AudioResponse Mode, string Label);
 
 public sealed partial class MainViewModel
 {
@@ -39,15 +40,57 @@ public sealed partial class MainViewModel
         [new(AudioSourceKind.Loopback, "Windows-Wiedergabe (Spotify, YouTube, Spiele, Discord …)"), new(AudioSourceKind.Microphone, "Mikrofon"), new(AudioSourceKind.Application, "Benutzerdefinierte Anwendung …")];
 
     public ObservableCollection<LiLO.Core.Audio.AudioApplication> AudioApps { get; } = new();
+    public ObservableCollection<AudioDeviceChoice> AudioDevices { get; } = new();
 
     [ObservableProperty] private string _syncAudioApp = "";
+    [ObservableProperty] private string _syncAudioDeviceId = "";
+    [ObservableProperty] private double _syncAudioNoiseGate = 0.05;
+    [ObservableProperty] private bool _syncAudioAutoGain = true;
+    [ObservableProperty] private bool _syncAudioAutomaticNoiseGate = true;
+    [ObservableProperty] private AudioResponse _syncAudioResponse = AudioResponse.Balanced;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncBrightnessLabel))] private bool _syncAudioFollowBrightness;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncAudioSignalText))] private double _syncAudioLevel;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncAudioSignalText))] private bool _syncAudioSignalDetected;
+    public IReadOnlyList<AudioResponseChoice> SyncAudioResponses { get; } =
+    [
+        new(AudioResponse.Calm, "Ruhig – sanfte Übergänge"),
+        new(AudioResponse.Balanced, "Ausgewogen"),
+        new(AudioResponse.Vivid, "Lebendig – schnelle Reaktionen"),
+    ];
+    public string SyncAudioSignalText => !SyncRunning ? "Starten, um die Quelle zu prüfen"
+        : !SyncAudioSignalDetected ? "Kein messbares Signal – Wiedergabe und Gerät prüfen"
+        : "Audiosignal erkannt";
 
-    public bool SyncAppSelected => SyncAudioSource == AudioSourceKind.Application;
+    public bool SyncAppSelected => SyncIsAudio && SyncAudioSource == AudioSourceKind.Application;
+    public bool SyncEndpointSelected => SyncAudioSource != AudioSourceKind.Application;
 
     partial void OnSyncAudioSourceChanged(AudioSourceKind value)
     {
         OnPropertyChanged(nameof(SyncAppSelected));
+        OnPropertyChanged(nameof(SyncEndpointSelected));
         if (value == AudioSourceKind.Application) RefreshAudioApps();
+        else
+        {
+            if (!_loadingSync) SyncAudioDeviceId = "";
+            RefreshAudioDevices();
+        }
+    }
+
+    [RelayCommand]
+    private void RefreshAudioDevices()
+    {
+        var keep = SyncAudioDeviceId ?? "";
+        try
+        {
+            var devices = NAudioSource.ListDevices(SyncAudioSource);
+            AudioDevices.Clear();
+            AudioDevices.Add(new("", "Windows-Standardgerät"));
+            foreach (var device in devices) AudioDevices.Add(device);
+            if (keep.Length > 0 && !devices.Any(d => d.Id == keep))
+                AudioDevices.Add(new(keep, "Gespeichertes Gerät nicht verfügbar"));
+            SyncAudioDeviceId = keep;
+        }
+        catch (Exception ex) { SyncStatus = $"Audiogeräte konnten nicht geladen werden: {ex.Message}"; }
     }
 
     [RelayCommand]
@@ -75,7 +118,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private int _syncMonitor;
     [ObservableProperty] private LiLO.Core.Ambilight.ZoneColorMode _syncColorMode;
     [ObservableProperty] private double _syncMinSaturation;
-    [ObservableProperty] private bool _syncFollowBrightness = true;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncBrightnessLabel))] private bool _syncFollowBrightness = true;
     [ObservableProperty] private double _syncMinBrightness = 1;
     [ObservableProperty] private double _syncDarkThreshold = 4;
     [ObservableProperty] private LiLO.Core.Ambilight.DarkBehavior _syncDark;
@@ -89,6 +132,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncRectText))] private LiLO.Core.Ambilight.NormalizedRect _syncRect = LiLO.Core.Ambilight.NormalizedRect.Full;
 
     public bool SyncIsCustomArea => SyncMode == "amb-custom";
+    public bool SyncCanAdjustSmoothing => SyncMode != "amb-gaming";
     public string SyncRectText => $"X {SyncRect.X:P0}, Y {SyncRect.Y:P0}, Breite {SyncRect.Width:P0}, Höhe {SyncRect.Height:P0}";
 
     [RelayCommand]
@@ -116,7 +160,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private double _syncSensitivity = 1;
     [ObservableProperty] private int _syncBrightness = 100;
     [ObservableProperty] private string _syncStatus = "Gestoppt";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncIdle))] private bool _syncRunning;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncIdle))] [NotifyPropertyChangedFor(nameof(SyncAudioSignalText))] private bool _syncRunning;
 
     public bool SyncIdle => !SyncRunning;
 
@@ -131,6 +175,7 @@ public sealed partial class MainViewModel
 
     public bool SyncIsAudio => SyncMode.StartsWith("audio");
     public bool SyncIsAmbilight => !SyncIsAudio;
+    public string SyncBrightnessLabel => (SyncIsAmbilight ? SyncFollowBrightness : SyncAudioFollowBrightness) ? "Maximale Helligkeit" : "Feste Helligkeit";
     public string SyncColorLabel1 => SyncMode == "audio-level" ? "Leise" : SyncMode == "audio-spectrum" ? "Bass" : "Farbe 1";
     public string SyncColorLabel2 => SyncMode == "audio-level" ? "Mittel" : SyncMode == "audio-spectrum" ? "Mitten" : "Farbe 2";
     public string SyncColorLabel3 => SyncMode == "audio-level" ? "Laut" : SyncMode == "audio-spectrum" ? "Höhen" : "Farbe 3";
@@ -162,7 +207,10 @@ public sealed partial class MainViewModel
         LoadTrio(newValue);
         OnPropertyChanged(nameof(SyncIsAudio));
         OnPropertyChanged(nameof(SyncIsAmbilight));
+        OnPropertyChanged(nameof(SyncAppSelected));
+        OnPropertyChanged(nameof(SyncBrightnessLabel));
         OnPropertyChanged(nameof(SyncIsCustomArea));
+        OnPropertyChanged(nameof(SyncCanAdjustSmoothing));
         OnPropertyChanged(nameof(SyncColorLabel1));
         OnPropertyChanged(nameof(SyncColorLabel2));
         OnPropertyChanged(nameof(SyncColorLabel3));
@@ -202,6 +250,13 @@ public sealed partial class MainViewModel
             SyncDark = s.Dark;
             SyncAudioApp = s.AudioApp;
             SyncAudioSource = s.AudioSource;
+            SyncAudioDeviceId = s.AudioDeviceId ?? "";
+            SyncAudioNoiseGate = s.AudioNoiseGate * 100;
+            SyncAudioAutoGain = s.AudioAutoGain;
+            SyncAudioAutomaticNoiseGate = s.AudioAutomaticNoiseGate;
+            SyncAudioResponse = s.AudioResponse;
+            SyncAudioFollowBrightness = s.AudioFollowBrightness;
+            if (SyncEndpointSelected) RefreshAudioDevices();
             var mode = ModeKey(s);
             if (mode == SyncMode) LoadTrio(mode); else SyncMode = mode;
         }
@@ -256,6 +311,15 @@ public sealed partial class MainViewModel
         LoadSyncProfiles();
 
         Devices.CollectionChanged += (_, _) => RefreshSyncLamps();
+        PropertyChanged += (_, e) =>
+        {
+            if (SyncRunning && e.PropertyName is nameof(SyncBrightness) or nameof(SyncSmoothing) or nameof(SyncSaturation)
+                or nameof(SyncMinSaturation) or nameof(SyncFollowBrightness) or nameof(SyncMinBrightness)
+                or nameof(SyncDarkThreshold) or nameof(SyncDark) or nameof(SyncSensitivity) or nameof(SyncAudioAutoGain)
+                or nameof(SyncAudioNoiseGate) or nameof(SyncAudioFollowBrightness) or nameof(SyncAudioAutomaticNoiseGate)
+                or nameof(SyncAudioResponse))
+                _sync.UpdateLiveSettings(BuildSyncSettings());
+        };
         RefreshSyncLamps();
         _sync.StatusChanged += (text, running) =>
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => {
@@ -263,6 +327,12 @@ public sealed partial class MainViewModel
                 SyncRunning = running;
                 if (running) SetActive($"{text} – {SyncModeName()}");
                 else if (ActiveText.StartsWith("Ambilight") || ActiveText.StartsWith("Musik")) SetActive("Manuell");
+            });
+        _sync.AudioLevelChanged += level =>
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                SyncAudioLevel = LiLO.Core.Audio.AudioAnalysis.RmsToLevel(level) * 100;
+                SyncAudioSignalDetected = level > 0.0000001;
             });
     }
 
@@ -315,8 +385,14 @@ public sealed partial class MainViewModel
             Smoothing = SyncSmoothing / 100,
             AudioSource = SyncAudioSource,
             AudioApp = SyncAudioApp ?? "",
+            AudioDeviceId = SyncAudioDeviceId ?? "",
             AudioMode = SyncMode switch { "audio-level" => AudioVisualMode.Level, "audio-beat" => AudioVisualMode.Beat, _ => AudioVisualMode.Spectrum },
             Sensitivity = SyncSensitivity,
+            AudioNoiseGate = SyncAudioNoiseGate / 100,
+            AudioAutoGain = SyncAudioAutoGain,
+            AudioAutomaticNoiseGate = SyncAudioAutomaticNoiseGate,
+            AudioResponse = SyncAudioResponse,
+            AudioFollowBrightness = SyncAudioFollowBrightness,
             Saturation = SyncSaturation / 100,
             Monitor = SyncMonitor,
             CustomRect = SyncRect,
@@ -359,7 +435,9 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task StopSyncAsync()
     {
+        var settings = BuildSyncSettings();
         await _sync.StopAsync();
+        await _config.UpdateAsync(c => c.Settings = c.Settings with { Sync = settings });
         await Task.WhenAll(Devices.Select(d => d.RefreshAsync()));
     }
 }

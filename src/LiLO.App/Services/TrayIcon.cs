@@ -38,7 +38,7 @@ public sealed class TrayIcon : IDisposable
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Show(window); };
     }
 
-    private static void Show(MainWindow window)
+    internal static void Show(MainWindow window)
     {
         window.Show();
         if (window.WindowState == System.Windows.WindowState.Minimized) window.WindowState = System.Windows.WindowState.Normal;

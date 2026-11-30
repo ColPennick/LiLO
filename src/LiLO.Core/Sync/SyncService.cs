@@ -45,8 +45,15 @@ public sealed record SyncSettings
 
     public AudioSourceKind AudioSource { get; init; } = AudioSourceKind.Loopback;
     public string AudioApp { get; init; } = "";
+    /// <summary>Empty selects the current Windows default endpoint.</summary>
+    public string AudioDeviceId { get; init; } = "";
     public AudioVisualMode AudioMode { get; init; } = AudioVisualMode.Spectrum;
     public double Sensitivity { get; init; } = 1.0;
+    public bool AudioAutoGain { get; init; } = true;
+    public bool AudioAutomaticNoiseGate { get; init; } = true;
+    public AudioResponse AudioResponse { get; init; } = AudioResponse.Balanced;
+    public double AudioNoiseGate { get; init; } = 0.0005;
+    public bool AudioFollowBrightness { get; init; } = true;
 
     /// <summary>Ambilight saturation factor (1 = unchanged).</summary>
     public double Saturation { get; init; } = 1.0;
@@ -74,6 +81,7 @@ public sealed class SyncService
     private readonly SemaphoreSlim _gate = new(1, 1);
     private CancellationTokenSource? _cts;
     private Task? _run;
+    private SyncSettings? _liveSettings;
 
     public SyncService(IDeviceRegistry registry, ConfigurationContext config, IScreenCaptureSource capture, ILogger<SyncService>? logger = null)
     {
@@ -87,6 +95,10 @@ public sealed class SyncService
 
     /// <summary>Raised on start, stop and failure with a short German status text and whether a session is running.</summary>
     public event Action<string, bool>? StatusChanged;
+    public event Action<double>? AudioLevelChanged;
+
+    /// <summary>Updates parameters that can be changed without reconnecting the current session.</summary>
+    public void UpdateLiveSettings(SyncSettings settings) => Volatile.Write(ref _liveSettings, settings);
 
     public async Task StartAsync(SyncSettings settings, CancellationToken ct = default)
     {
@@ -125,6 +137,7 @@ public sealed class SyncService
 
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
+            UpdateLiveSettings(settings);
             _run = Task.Run(() => RunAsync(settings, channels, saved, token));
             StatusChanged?.Invoke(settings.Kind == SyncKind.Ambilight ? "Ambilight läuft" : "Musik-Modus läuft", true);
         }
@@ -156,37 +169,55 @@ public sealed class SyncService
         {
             if (s.Kind == SyncKind.Ambilight)
             {
-                var settings = new AmbilightSettings
+                AmbilightSettings CurrentAmbilightSettings()
                 {
-                    TargetFps = s.Gaming ? 30 : s.Fps,
-                    Smoothing = s.Gaming ? 0.1 : s.Smoothing,
-                    MinChange = 4,
-                    SampleStep = 2,
-                    Saturation = s.Saturation,
-                    Monitor = s.Monitor,
-                    FollowBrightness = s.FollowBrightness,
-                    MinBrightness = s.MinBrightness,
-                    MaxBrightness = s.Brightness,
-                    DarkThreshold = s.DarkThreshold,
-                    Dark = s.Dark,
-                };
-                await new AmbilightEngine(_capture).RunAsync(settings, BuildZones(s, channels), ct).ConfigureAwait(false);
+                    var live = Volatile.Read(ref _liveSettings) ?? s;
+                    return new AmbilightSettings
+                    {
+                        TargetFps = s.Gaming ? 30 : s.Fps,
+                        Smoothing = s.Gaming ? 0.1 : live.Smoothing,
+                        MinChange = 4,
+                        SampleStep = 2,
+                        Saturation = live.Saturation,
+                        MinSaturationOverride = live.MinSaturation,
+                        Monitor = s.Monitor,
+                        FollowBrightness = live.FollowBrightness,
+                        MinBrightness = live.MinBrightness,
+                        MaxBrightness = live.Brightness,
+                        DarkThreshold = live.DarkThreshold,
+                        Dark = live.Dark,
+                    };
+                }
+                await new AmbilightEngine(_capture).RunAsync(CurrentAmbilightSettings(), BuildZones(s, channels), ct, CurrentAmbilightSettings).ConfigureAwait(false);
             }
             else
             {
-                await using IAudioSource source = s.AudioSource == AudioSourceKind.Application ? new ProcessLoopbackSource(s.AudioApp) : new NAudioSource(s.AudioSource);
-                var settings = new AudioVisualizerSettings
+                await using IAudioSource source = s.AudioSource == AudioSourceKind.Application ? new ProcessLoopbackSource(s.AudioApp) : new NAudioSource(s.AudioSource, s.AudioDeviceId);
+                AudioVisualizerSettings CurrentAudioSettings()
                 {
-                    Mode = s.AudioMode,
-                    Sensitivity = s.Sensitivity,
-                    Colors = !s.CustomColors ? null : s.AudioMode switch
+                    var live = Volatile.Read(ref _liveSettings) ?? s;
+                    return new AudioVisualizerSettings
                     {
-                        AudioVisualMode.Level => s.LevelColors,
-                        AudioVisualMode.Beat => s.BeatColors,
-                        _ => s.SpectrumColors,
-                    },
-                };
-                await new AudioVisualizer(source).RunAsync(settings, channels, ct).ConfigureAwait(false);
+                        Mode = s.AudioMode,
+                        Sensitivity = live.Sensitivity,
+                        AutoGain = live.AudioAutoGain,
+                        Response = live.AudioResponse,
+                        NoiseGate = live.AudioAutomaticNoiseGate
+                            ? (s.AudioSource == AudioSourceKind.Microphone ? 0.0005 : 0.00001)
+                            : live.AudioNoiseGate,
+                        FollowBrightness = live.AudioFollowBrightness,
+                        MaxBrightness = live.Brightness,
+                        Colors = !s.CustomColors ? null : s.AudioMode switch
+                        {
+                            AudioVisualMode.Level => s.LevelColors,
+                            AudioVisualMode.Beat => s.BeatColors,
+                            _ => s.SpectrumColors,
+                        },
+                    };
+                }
+                var visualizer = new AudioVisualizer(source);
+                visualizer.InputLevelChanged += level => AudioLevelChanged?.Invoke(level);
+                await visualizer.RunAsync(CurrentAudioSettings(), channels, ct, CurrentAudioSettings).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) { }
@@ -197,6 +228,7 @@ public sealed class SyncService
         }
         finally
         {
+            if (s.Kind == SyncKind.Audio) AudioLevelChanged?.Invoke(0);
             await CleanupAsync(channels, saved).ConfigureAwait(false);
             StatusChanged?.Invoke(error is null ? "Gestoppt" : $"Fehler: {error}", false);
         }
