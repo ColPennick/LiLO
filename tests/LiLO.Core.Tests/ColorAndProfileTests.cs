@@ -94,7 +94,7 @@ public class ColorAndProfileTests
         var config = new AppConfiguration
         {
             Settings = new AppSettings { Theme = "Dark", CloseToTray = false },
-            SyncProfiles = [new LiLO.Core.Sync.SyncProfile("Party", new LiLO.Core.Sync.SyncSettings { CustomColors = true, Saturation = 1.4, AudioDeviceId = "device-1", AudioAutoGain = false, AudioAutomaticNoiseGate = false, AudioResponse = AudioResponse.Vivid, AudioNoiseGate = 0.002, AudioFollowBrightness = true })],
+            SyncProfiles = [new LiLO.Core.Sync.SyncProfile("Party", new LiLO.Core.Sync.SyncSettings { CustomColors = true, Saturation = 1.4, AudioDeviceId = "device-1", AudioAutoGain = false, AudioAutomaticNoiseGate = false, AudioResponse = AudioResponse.Vivid, AudioNoiseGate = 0.002, AudioFollowBrightness = true, AudioMode = AudioVisualMode.BeatPulse, BeatRestBrightness = 8, BeatCycleColors = true, BeatPulseColors = ColorTrio.SpectrumDefault })],
         };
         var back = ProfileTransfer.ImportConfiguration(ProfileTransfer.ExportConfiguration(config));
         Assert.Equal("Dark", back.Settings.Theme);
@@ -107,6 +107,10 @@ public class ColorAndProfileTests
         Assert.Equal(AudioResponse.Vivid, back.SyncProfiles.Single().Settings.AudioResponse);
         Assert.Equal(0.002, back.SyncProfiles.Single().Settings.AudioNoiseGate);
         Assert.True(back.SyncProfiles.Single().Settings.AudioFollowBrightness);
+        Assert.Equal(AudioVisualMode.BeatPulse, back.SyncProfiles.Single().Settings.AudioMode);
+        Assert.Equal(8, back.SyncProfiles.Single().Settings.BeatRestBrightness);
+        Assert.True(back.SyncProfiles.Single().Settings.BeatCycleColors);
+        Assert.Equal(ColorTrio.SpectrumDefault, back.SyncProfiles.Single().Settings.BeatPulseColors);
     }
 
     [Fact]

@@ -10,6 +10,57 @@ public class AudioGainTests
     [Theory]
     [InlineData(0.001)]
     [InlineData(0.1)]
+    public void BassOnsetsReactToRealTransientsNotConstantBassOrSilence(double strength)
+    {
+        var detector = new BassOnsetDetector();
+        long time = 0;
+        for (var i = 0; i < 30; i++, time += 40) Assert.False(detector.Process(0, true, 0.00001, time));
+        Assert.True(detector.Process(strength, false, 0.00001, time));
+        for (var i = 0; i < 15; i++)
+        {
+            time += 40;
+            Assert.False(detector.Process(strength, false, 0.00001, time));
+        }
+        for (var i = 0; i < 30; i++)
+        {
+            time += 40;
+            Assert.False(detector.Process(0, true, 0.00001, time));
+        }
+        Assert.True(detector.Process(strength, false, 0.00001, time + 40));
+    }
+
+    [Fact]
+    public void BassOnsetsDetectBeatsInAnySubBand()
+    {
+        var detector = new BassOnsetDetector();
+        long time = 0;
+        for (var i = 0; i < 30; i++, time += 40) detector.Process(new double[3], true, 0.00001, time);
+        Assert.True(detector.Process(new[] { 0.0, 0.0, 0.05 }, false, 0.00001, time));
+    }
+
+    [Fact]
+    public void ColorListsKeepTheirCountAndFlowsScaleWithSpeed()
+    {
+        var colors = Enumerable.Range(0, 5).Select(i => new RgbColor((byte)i, 0, 0)).ToList();
+        Assert.Equal(colors, ColorTrio.FromList(colors).ToList());
+        Assert.Equal(2, ColorTrio.FromList(colors.Take(2).ToList()).ToList().Count);
+        var flow = new LiLO.Core.Effects.ColorFlow { Name = "t", Steps = [LiLO.Core.Effects.FlowStep.Color(1000, colors[1])], Speed = 4 };
+        Assert.StartsWith("250,1,", flow.ToExpression());
+    }
+
+    [Fact]
+    public void BassOnsetsRejectNoiseAndDuplicateRapidHits()
+    {
+        var detector = new BassOnsetDetector();
+        Assert.False(detector.Process(0.1, true, 0.001, 0));
+        Assert.True(detector.Process(0.1, false, 0.001, 40));
+        detector.Process(0, true, 0.001, 80);
+        Assert.False(detector.Process(0.2, false, 0.001, 120));
+    }
+
+    [Theory]
+    [InlineData(0.001)]
+    [InlineData(0.1)]
     public void RelativeLevelUsesQuietAndLoudPartsAtDifferentPlaybackVolumes(double volume)
     {
         var level = new RelativeAudioLevel(25);
@@ -49,9 +100,58 @@ public class AudioGainTests
     private sealed class RecordingSink : IColorSink, IBrightnessSink
     {
         public List<int> Brightness { get; } = [];
-        public ValueTask PushAsync(RgbColor color, CancellationToken ct) => ValueTask.CompletedTask;
+        public List<RgbColor> Colors { get; } = [];
+        public ValueTask PushAsync(RgbColor color, CancellationToken ct) { Colors.Add(color); return ValueTask.CompletedTask; }
         public ValueTask SetBrightnessAsync(int percent, CancellationToken ct) { Brightness.Add(percent); return ValueTask.CompletedTask; }
         public ValueTask SetPowerAsync(bool on, CancellationToken ct) => ValueTask.CompletedTask;
+    }
+
+    private sealed class BassPulseAudio : IAudioSource
+    {
+        public string Name => "Test";
+        public async Task RunAsync(Func<AudioFrame, ValueTask> onFrame, CancellationToken ct)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var sample = 0;
+            while (!ct.IsCancellationRequested)
+            {
+                var elapsed = clock.Elapsed.TotalSeconds;
+                var active = elapsed is >= 0.3 and < 0.4 or >= 0.9 and < 1.0;
+                var data = Enumerable.Range(sample, 960)
+                    .Select(i => active ? (float)(0.2 * Math.Sin(2 * Math.PI * 90 * i / 48000)) : 0f).ToArray();
+                sample += data.Length;
+                await onFrame(new AudioFrame(data, 48000));
+                await Task.Delay(20, ct);
+            }
+        }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task BeatPulseChangesBrightnessAndReturnsToRestWithoutChangingFixedColor()
+    {
+        var sink = new RecordingSink();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(2200));
+        var colors = new ColorTrio(new(255, 0, 0), new(0, 255, 0), new(0, 0, 255));
+        await new AudioVisualizer(new BassPulseAudio()).RunAsync(
+            new AudioVisualizerSettings { Mode = AudioVisualMode.BeatPulse, MaxBrightness = 80, BeatRestBrightness = 5, BeatColors = colors },
+            [sink], cts.Token);
+        Assert.Equal(5, sink.Brightness.First());
+        Assert.Contains(80, sink.Brightness);
+        Assert.Equal(5, sink.Brightness.Last());
+        Assert.All(sink.Colors, color => Assert.Equal(colors.First, color));
+    }
+
+    [Fact]
+    public async Task BeatPulseCanCycleColorsOnDetectedBeats()
+    {
+        var sink = new RecordingSink();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+        var colors = new ColorTrio(new(255, 0, 0), new(0, 255, 0), new(0, 0, 255));
+        await new AudioVisualizer(new BassPulseAudio()).RunAsync(
+            new AudioVisualizerSettings { Mode = AudioVisualMode.BeatPulse, BeatCycleColors = true, BeatColors = colors },
+            [sink], cts.Token);
+        Assert.Equal([colors.First, colors.Second], sink.Colors);
     }
 
     [Theory]

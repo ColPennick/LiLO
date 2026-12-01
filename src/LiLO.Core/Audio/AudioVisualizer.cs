@@ -17,6 +17,13 @@ public sealed class SpectrumAnalyzer
 
     public BandLevels Analyze(ReadOnlySpan<float> samples, int sampleRate)
     {
+        var raw = AnalyzeRaw(samples, sampleRate);
+        _peak = Math.Max(Math.Max(Math.Max(raw.Bass, Math.Max(raw.Mid, raw.High)), 1e-3), _peak * _peakDecay);
+        return new(Math.Clamp(raw.Bass / _peak, 0, 1), Math.Clamp(raw.Mid / _peak, 0, 1), Math.Clamp(raw.High / _peak, 0, 1));
+    }
+
+    internal static BandLevels AnalyzeRaw(ReadOnlySpan<float> samples, int sampleRate)
+    {
         if (samples.Length < FftSize) return new(0, 0, 0);
         var data = new Complex[FftSize];
         var start = samples.Length - FftSize;
@@ -25,9 +32,24 @@ public sealed class SpectrumAnalyzer
         Fft(data);
 
         var hz = (double)sampleRate / FftSize;
-        var raw = new[] { Band(data, hz, 20, 250), Band(data, hz, 250, 4000), Band(data, hz, 4000, 16000) };
-        _peak = Math.Max(Math.Max(raw.Max(), 1e-3), _peak * _peakDecay);
-        return new(Math.Clamp(raw[0] / _peak, 0, 1), Math.Clamp(raw[1] / _peak, 0, 1), Math.Clamp(raw[2] / _peak, 0, 1));
+        return new(Band(data, hz, 20, 250), Band(data, hz, 250, 4000), Band(data, hz, 4000, 16000));
+    }
+
+    /// <summary>Energy of the bass sub-bands (20-60, 60-120, 120-250 Hz), used for onset detection.</summary>
+    internal static double[] AnalyzeBassBands(ReadOnlySpan<float> samples, int sampleRate)
+    {
+        var result = new double[BassOnsetDetector.BandCount];
+        if (samples.Length < FftSize) return result;
+        var data = new Complex[FftSize];
+        var start = samples.Length - FftSize;
+        for (var i = 0; i < FftSize; i++)
+            data[i] = samples[start + i] * (0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (FftSize - 1)));
+        Fft(data);
+        var hz = (double)sampleRate / FftSize;
+        result[0] = Band(data, hz, 20, 60);
+        result[1] = Band(data, hz, 60, 120);
+        result[2] = Band(data, hz, 120, 250);
+        return result;
     }
 
     private static double Band(Complex[] spectrum, double hzPerBin, double lowHz, double highHz)
@@ -70,7 +92,7 @@ public sealed class SpectrumAnalyzer
     }
 }
 
-public enum AudioVisualMode { Level, Spectrum, Beat }
+public enum AudioVisualMode { Level, Spectrum, Beat, BeatPulse }
 public enum AudioResponse { Calm, Balanced, Vivid }
 
 /// <summary>
@@ -82,7 +104,30 @@ public sealed record ColorTrio(RgbColor First, RgbColor Second, RgbColor Third)
     public static ColorTrio SpectrumDefault { get; } = new(new(255, 0, 0), new(0, 255, 0), new(0, 0, 255));
     public static ColorTrio BeatDefault { get; } = new(new(255, 0, 90), new(0, 140, 255), new(255, 220, 0));
 
-    public IReadOnlyList<RgbColor> ToList() => [First, Second, Third];
+    public const int MaxColors = 8;
+
+    /// <summary>Number of colors in use (1..8). Colors beyond the third are stored in <see cref="More"/>.</summary>
+    public int Count { get; init; } = 3;
+    public List<RgbColor> More { get; init; } = new();
+
+    public bool Equals(ColorTrio? other) =>
+        other is not null && First == other.First && Second == other.Second && Third == other.Third
+        && Count == other.Count && More.SequenceEqual(other.More);
+
+    public override int GetHashCode() => HashCode.Combine(First, Second, Third, Count, More.Count);
+
+    public IReadOnlyList<RgbColor> ToList()
+    {
+        List<RgbColor> all = [First, Second, Third, .. More];
+        return all.Take(Math.Clamp(Count, 1, MaxColors)).ToList();
+    }
+
+    public static ColorTrio FromList(IReadOnlyList<RgbColor> colors)
+    {
+        var c = colors.Count == 0 ? [new RgbColor(255, 255, 255)] : colors.Take(MaxColors).ToList();
+        RgbColor At(int i) => c[Math.Min(i, c.Count - 1)];
+        return new(At(0), At(1), At(2)) { Count = c.Count, More = c.Skip(3).ToList() };
+    }
 
     /// <summary>Additive mix of the three colors weighted by 0..1 amounts (spectrum mode).</summary>
     public RgbColor Mix(double a, double b, double c)
@@ -108,6 +153,9 @@ public sealed record AudioVisualizerSettings
     public double NoiseGate { get; init; } = 0.0005;
     public bool FollowBrightness { get; init; }
     public int MaxBrightness { get; init; } = 100;
+    public int BeatRestBrightness { get; init; } = 1;
+    public bool BeatCycleColors { get; init; }
+    public ColorTrio BeatColors { get; init; } = ColorTrio.BeatDefault;
 
     /// <summary>Custom colors for the selected mode; null keeps the built-in color scheme.</summary>
     public ColorTrio? Colors { get; init; }
@@ -144,12 +192,14 @@ public sealed class AudioVisualizer
 
         var spectrum = new SpectrumAnalyzer();
         var beats = new BeatDetector();
+        var onsets = new BassOnsetDetector();
         var autoGain = new AudioGainController();
         var interval = 1.0 / Math.Clamp(settings.TargetFps, 5, 60);
         var relativeLevel = new RelativeAudioLevel(1.0 / interval);
         double level = 0, envelope = 0, hue = 0;
         (double R, double G, double B)? smoothedColor = null;
         var beatIndex = 0;
+        var pulseIndex = -1;
         var buffer = new float[ring.Length];
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(interval));
         RgbColor? last = null;
@@ -179,6 +229,8 @@ public sealed class AudioVisualizer
                 var inputRms = AudioAnalysis.Rms(buffer.AsSpan(buffer.Length - 1024));
                 var gateLevel = Math.Clamp(settings.NoiseGate, 0, 1);
                 var gated = inputRms <= gateLevel;
+                var bassBands = settings.Mode == AudioVisualMode.BeatPulse && !gated && !silent
+                    ? SpectrumAnalyzer.AnalyzeBassBands(buffer, rate) : new double[BassOnsetDetector.BandCount];
                 var gain = sensitivity * (settings.AutoGain ? autoGain.Update(inputRms, gateLevel, interval) : 1);
                 if (gated) Array.Clear(buffer);
                 for (var i = 0; i < buffer.Length; i++) buffer[i] = (float)Math.Clamp(buffer[i] * gain, -1, 1);
@@ -208,6 +260,18 @@ public sealed class AudioVisualizer
                         color = trio.Mix(Math.Pow(b.Bass, 1.5), Math.Pow(b.Mid, 1.5), Math.Pow(b.High, 1.5));
                         break;
                     }
+                    case AudioVisualMode.BeatPulse:
+                    {
+                        if (onsets.Process(bassBands, gated || silent, gateLevel, Environment.TickCount64))
+                        {
+                            envelope = 1;
+                            pulseIndex++;
+                        }
+                        else envelope *= settings.Response switch { AudioResponse.Calm => 0.90, AudioResponse.Vivid => 0.68, _ => 0.80 };
+                        var pulsePalette = settings.BeatColors.ToList();
+                        color = pulsePalette[settings.BeatCycleColors ? Math.Max(0, pulseIndex) % pulsePalette.Count : 0];
+                        break;
+                    }
                     default:
                     {
                         var b = spectrum.Analyze(buffer, rate);
@@ -215,28 +279,37 @@ public sealed class AudioVisualizer
                         {
                             envelope = 1;
                             hue = (hue + 47) % 360;
-                            beatIndex = (beatIndex + 1) % 3;
+                            beatIndex++;
                         }
                         else envelope *= settings.Response switch { AudioResponse.Calm => 0.92, AudioResponse.Vivid => 0.68, _ => 0.82 };
-                        var c = settings.Colors is { } palette ? palette.ToList()[beatIndex] : RgbColor.FromHsv((int)hue, 100, 100);
+                        var c = settings.Colors is { } palette ? palette.ToList()[beatIndex % palette.ToList().Count] : RgbColor.FromHsv((int)hue, 100, 100);
                         color = new RgbColor((byte)(c.R * envelope), (byte)(c.G * envelope), (byte)(c.B * envelope));
                         break;
                     }
                 }
 
+                if (settings.Mode == AudioVisualMode.BeatPulse && last != color)
+                {
+                    await Task.WhenAll(sinks.Select(s => s.PushAsync(color, ct).AsTask())).ConfigureAwait(false);
+                    last = color;
+                }
                 var maxBrightness = Math.Clamp(settings.MaxBrightness, 1, 100);
-                var brightnessLevel = settings.Mode == AudioVisualMode.Beat
+                var brightnessLevel = settings.Mode is AudioVisualMode.Beat or AudioVisualMode.BeatPulse
                     ? envelope : AudioAnalysis.RmsToLevel(AudioAnalysis.Rms(buffer.AsSpan(buffer.Length - 1024)));
-                var targetBrightness = settings.FollowBrightness
+                var targetBrightness = settings.Mode == AudioVisualMode.BeatPulse
+                    ? (int)Math.Round(Math.Clamp(settings.BeatRestBrightness, 1, maxBrightness)
+                        + (maxBrightness - Math.Clamp(settings.BeatRestBrightness, 1, maxBrightness)) * envelope)
+                    : settings.FollowBrightness
                     ? Math.Clamp((int)Math.Round(brightnessLevel * maxBrightness), 1, maxBrightness)
                     : maxBrightness;
-                if (lastBrightness is null || Math.Abs(targetBrightness - lastBrightness.Value) >= (settings.FollowBrightness ? 2 : 1))
+                if (lastBrightness is null || Math.Abs(targetBrightness - lastBrightness.Value) >= (settings.Mode == AudioVisualMode.BeatPulse ? 1 : settings.FollowBrightness ? 2 : 1))
                 {
                     foreach (var sink in sinks.OfType<IBrightnessSink>())
                         await sink.SetBrightnessAsync(targetBrightness, ct).ConfigureAwait(false);
                     lastBrightness = targetBrightness;
                 }
 
+                if (settings.Mode == AudioVisualMode.BeatPulse) continue;
                 var weight = settings.Response switch { AudioResponse.Calm => 0.18, AudioResponse.Vivid => 0.8, _ => 0.45 };
                 var previous = smoothedColor ?? (color.R, color.G, color.B);
                 var current = (R: previous.R + (color.R - previous.R) * weight,

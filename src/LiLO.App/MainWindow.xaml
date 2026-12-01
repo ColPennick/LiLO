@@ -154,7 +154,13 @@
                 <DockPanel Margin="0,8,0,0">
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                         <Button Content="Neue Animation …" Padding="12,4" Margin="0,0,8,0" Command="{Binding NewAnimationCommand}" />
-                        <Button Content="Animation stoppen" Padding="12,4" Command="{Binding StopAnimationCommand}" />
+                        <Button Content="Animation stoppen" Padding="12,4" Margin="0,0,16,0" Command="{Binding StopAnimationCommand}" />
+                        <TextBlock Text="Tempo" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Slider Width="180" Minimum="0.1" Maximum="5" Value="{Binding AnimationSpeedSlider}" VerticalAlignment="Center"
+                                ToolTip="Gilt beim Starten einer Animation. Für Werte außerhalb des Reglers einfach rechts eintippen." />
+                        <TextBox Width="56" Margin="8,0,2,0" Padding="3" VerticalAlignment="Center" TextAlignment="Right"
+                                 Text="{Binding AnimationSpeed, StringFormat={}{0:0.##}, UpdateSourceTrigger=LostFocus}" />
+                        <TextBlock Text="×" VerticalAlignment="Center" />
                     </StackPanel>
                     <ListBox ItemsSource="{Binding Animations}" HorizontalContentAlignment="Stretch">
                         <ListBox.ItemTemplate>
@@ -329,7 +335,8 @@
                                 <ComboBox ItemsSource="{Binding SyncAudioResponses}" DisplayMemberPath="Label" SelectedValuePath="Mode" SelectedValue="{Binding SyncAudioResponse}" />
                             </DockPanel>
                             <TextBlock Text="{Binding SyncAudioSignalText}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4" />
-                            <CheckBox Content="Lampenhelligkeit dem Audiopegel anpassen" IsChecked="{Binding SyncAudioFollowBrightness}" Margin="0,4" />
+                            <CheckBox Content="Lampenhelligkeit dem Audiopegel anpassen" IsChecked="{Binding SyncAudioFollowBrightness}" Margin="0,4"
+                                      Visibility="{Binding SyncHasRegularAudioColors, Converter={StaticResource BoolToVis}}" />
                             <TextBlock Text="Die automatische Pegelanpassung verändert nicht die Wiedergabelautstärke."
                                        TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,6" />
                             <Expander Header="Erweiterte Audio-Einstellungen" Margin="0,4,0,8">
@@ -357,23 +364,59 @@
                                     </DockPanel>
                                 </StackPanel>
                             </Expander>
+                            <StackPanel Visibility="{Binding SyncIsBeatPulse, Converter={StaticResource BoolToVis}}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SyncBeatRestBrightness, StringFormat={}{0:0} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Left" Text="Helligkeit ohne Beat" Width="170" VerticalAlignment="Center" />
+                                    <Slider Minimum="1" Maximum="{Binding SyncBrightness}" Value="{Binding SyncBeatRestBrightness}" Margin="0,6" />
+                                </DockPanel>
+                                <CheckBox Content="Farbe bei jedem Beat wechseln" IsChecked="{Binding SyncBeatCycleColors}" Margin="0,4,0,6" />
+                                <ItemsControl ItemsSource="{Binding SyncColors}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,3">
+                                                <Button DockPanel.Dock="Right" Content="✕" Width="28" Margin="6,0,0,0" ToolTip="Farbe entfernen"
+                                                        Command="{Binding DataContext.RemoveSyncColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" Width="170" VerticalAlignment="Center" />
+                                                <views:ColorEdit Value="{Binding Value, Mode=TwoWay}" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="+ Farbe hinzufügen" HorizontalAlignment="Left" Padding="10,3" Margin="0,4"
+                                        Command="{Binding AddSyncColorCommand}" IsEnabled="{Binding SyncCanAddColor}" />                                <TextBlock Text="Ohne erkannten Beat bleibt die Lampe gedimmt. Ist „Farbe bei jedem Beat wechseln“ aus, zählt nur die erste Farbe. Alle Werte lassen sich während der Wiedergabe ändern."
+                                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,6" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding SyncHasRegularAudioColors, Converter={StaticResource BoolToVis}}">
                             <CheckBox Content="Eigene Farben für diesen Musik-Modus" IsChecked="{Binding SyncCustomColors}" IsEnabled="{Binding SyncIdle}" Margin="0,4,0,6" />
-                            <Grid IsEnabled="{Binding SyncCustomColors}">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="170" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                <TextBlock Text="{Binding SyncColorLabel1}" VerticalAlignment="Center" />
-                                <views:ColorEdit Grid.Column="1" Value="{Binding SyncColor1, Mode=TwoWay}" IsEnabled="{Binding SyncIdle}" Margin="0,3" />
-                                <TextBlock Grid.Row="1" Text="{Binding SyncColorLabel2}" VerticalAlignment="Center" />
-                                <views:ColorEdit Grid.Row="1" Grid.Column="1" Value="{Binding SyncColor2, Mode=TwoWay}" IsEnabled="{Binding SyncIdle}" Margin="0,3" />
-                                <TextBlock Grid.Row="2" Text="{Binding SyncColorLabel3}" VerticalAlignment="Center" />
-                                <views:ColorEdit Grid.Row="2" Grid.Column="1" Value="{Binding SyncColor3, Mode=TwoWay}" IsEnabled="{Binding SyncIdle}" Margin="0,3" />
-                            </Grid>
+                            <StackPanel IsEnabled="{Binding SyncCustomColors}">
+                                <ItemsControl ItemsSource="{Binding SyncColors}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,3">
+                                                <Button DockPanel.Dock="Right" Content="✕" Width="28" Margin="6,0,0,0" ToolTip="Farbe entfernen"
+                                                        Visibility="{Binding DataContext.SyncCanEditColorCount, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
+                                                        IsEnabled="{Binding DataContext.SyncIdle, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        Command="{Binding DataContext.RemoveSyncColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" Width="170" VerticalAlignment="Center" />
+                                                <views:ColorEdit Value="{Binding Value, Mode=TwoWay}" IsEnabled="{Binding DataContext.SyncIdle, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="+ Farbe hinzufügen" HorizontalAlignment="Left" Padding="10,3" Margin="0,4"
+                                        Visibility="{Binding SyncCanEditColorCount, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding AddSyncColorCommand}" IsEnabled="{Binding SyncCanAddColor}" />
+                            </StackPanel>
+                            </StackPanel>
                         </StackPanel>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                         <Button Content="Starten" Padding="18,5" Margin="0,0,8,0" Command="{Binding StartSyncCommand}" IsEnabled="{Binding SyncIdle}" />
-                        <Button Content="Stoppen" Padding="18,5" Margin="0,0,16,0" Command="{Binding StopSyncCommand}" IsEnabled="{Binding SyncRunning}" />
+                        <Button Content="Stoppen" Padding="18,5" Margin="0,0,8,0" Command="{Binding StopSyncCommand}" IsEnabled="{Binding SyncRunning}" />
+                        <Button Content="Standardwerte" Padding="12,5" Margin="0,0,16,0" Command="{Binding ResetSyncSettingsCommand}"
+                                ToolTip="Setzt alle Ambilight-/Musik-Einstellungen zurück. Profile bleiben erhalten." />
                         <TextBlock Text="{Binding SyncStatus}" VerticalAlignment="Center" FontWeight="SemiBold" />
                     </StackPanel>
                     <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
@@ -485,6 +528,8 @@
                             <Button Content="Einstellungen importieren …" Padding="10,4" Margin="0,0,6,6" Command="{Binding ImportSettingsCommand}" />
                             <Button Content="Konfigurationsordner öffnen" Padding="10,4" Margin="0,0,6,6" Command="{Binding OpenConfigFolderCommand}" />
                             <Button Content="Fehlerprotokoll öffnen" Padding="10,4" Margin="0,0,6,6" Command="{Binding OpenErrorLogCommand}" />
+                            <Button Content="Fehlerprotokoll-Ordner öffnen" Padding="10,4" Margin="0,0,6,6" Command="{Binding OpenErrorLogFolderCommand}" />
+                            <Button Content="Optionen auf Standard zurücksetzen …" Padding="10,4" Margin="0,0,6,6" Command="{Binding ResetOptionsCommand}" />
                         </WrapPanel>
                         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                    Text="Der Export enthält Lampen (inkl. IP-Adressen), Gruppen, Szenen, Profile, Animationen, Trigger, Zeitpläne, Live-Anzeigen und alle Optionen. Profile lassen sich im Tab „Profile“ auch einzeln austauschen." />

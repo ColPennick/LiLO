@@ -29,11 +29,14 @@ public sealed record ColorFlow
     public List<FlowStep> Steps { get; init; } = new();
     public bool IsBuiltIn { get; init; }
 
+    /// <summary>Speed factor: 2 plays twice as fast, 0.5 half as fast. The lamp minimum per step is 50 ms.</summary>
+    public double Speed { get; init; } = 1;
+
     public int TotalCount => Repeat <= 0 ? 0 : Repeat * Steps.Count;
 
     public string ToExpression() => string.Join(",", Steps.Select(s =>
     {
-        var duration = Math.Max(50, s.DurationMs);
+        var duration = Math.Max(50, (int)Math.Round(s.DurationMs / Math.Clamp(Speed, 0.05, 50)));
         return s.Kind switch
         {
             FlowStepKind.Color => $"{duration},1,{s.Value & 0xFFFFFF},{Bright(s.Brightness)}",
@@ -62,6 +65,36 @@ public static class BuiltInFlows
             [FlowStep.Color(600, new(255, 0, 80), 100), FlowStep.Color(600, new(0, 200, 255), 100), FlowStep.Color(600, new(160, 32, 240), 100), FlowStep.Color(600, new(255, 200, 0), 100)] },
         new() { Name = "Sonnenaufgang (2 Min.)", IsBuiltIn = true, Repeat = 1, EndAction = FlowEndAction.Stay, Steps =
             [FlowStep.Color(50, new(255, 40, 0), 1), FlowStep.Color(60000, new(255, 128, 0), 50), FlowStep.White(60000, 4000, 100)] },
+        new() { Name = "Stroboskop (weiß)", IsBuiltIn = true, Steps = [FlowStep.White(50, 6500, 100), FlowStep.White(50, 6500, 1)] },
+        new() { Name = "Stroboskop (bunt)", IsBuiltIn = true, Steps =
+            [FlowStep.Color(50, Red, 100), FlowStep.Color(50, Red, 1), FlowStep.Color(50, new(0, 255, 0), 100), FlowStep.Color(50, new(0, 255, 0), 1),
+             FlowStep.Color(50, Blue, 100), FlowStep.Color(50, Blue, 1)] },
+        new() { Name = "Blitzlicht", IsBuiltIn = true, Steps = [FlowStep.White(50, 6500, 100), FlowStep.White(1500, 6500, 1)] },
+        new() { Name = "Gewitter", IsBuiltIn = true, Steps =
+            [FlowStep.Color(2500, new(20, 20, 70), 5), FlowStep.White(60, 6500, 100), FlowStep.Color(120, new(20, 20, 70), 5), FlowStep.White(60, 6500, 100),
+             FlowStep.Color(3500, new(20, 20, 70), 5), FlowStep.White(80, 6500, 100), FlowStep.Color(1800, new(20, 20, 70), 5)] },
+        new() { Name = "Feuer", IsBuiltIn = true, Steps =
+            [FlowStep.Color(300, new(255, 60, 0), 90), FlowStep.Color(200, new(255, 120, 0), 60), FlowStep.Color(350, new(255, 30, 0), 100), FlowStep.Color(250, new(255, 90, 0), 50),
+             FlowStep.Color(300, new(255, 40, 0), 80), FlowStep.Color(450, new(255, 150, 0), 70)] },
+        new() { Name = "Herzschlag", IsBuiltIn = true, Steps =
+            [FlowStep.Color(150, Red, 100), FlowStep.Color(150, Red, 20), FlowStep.Color(150, Red, 90), FlowStep.Color(700, Red, 5)] },
+        new() { Name = "Ozean", IsBuiltIn = true, Steps =
+            [FlowStep.Color(3000, new(0, 80, 255), 70), FlowStep.Color(3000, new(0, 200, 220), 90), FlowStep.Color(3000, new(0, 40, 140), 50), FlowStep.Color(3000, new(0, 160, 120), 80)] },
+        new() { Name = "Nordlicht", IsBuiltIn = true, Steps =
+            [FlowStep.Color(4000, new(0, 255, 100), 80), FlowStep.Color(4000, new(0, 200, 200), 70), FlowStep.Color(4000, new(120, 60, 255), 70), FlowStep.Color(4000, new(0, 255, 160), 90)] },
+        new() { Name = "Disco", IsBuiltIn = true, Steps = Enumerable.Range(0, 12)
+            .Select(i => FlowStep.Color(250, RgbColor.FromHsv(i * 30, 100, 100), 100)).ToList() },
+        new() { Name = "Weihnachten", IsBuiltIn = true, Steps =
+            [FlowStep.Color(1500, new(255, 0, 0), 100), FlowStep.Color(1500, new(0, 255, 0), 100), FlowStep.Color(1500, new(255, 180, 0), 100)] },
+        new() { Name = "Halloween", IsBuiltIn = true, Steps =
+            [FlowStep.Color(1200, new(255, 90, 0), 100), FlowStep.Color(1200, new(140, 0, 255), 80), FlowStep.Color(1200, new(0, 255, 0), 60)] },
+        new() { Name = "Notruf (Orange)", IsBuiltIn = true, Steps = [FlowStep.Color(500, new(255, 120, 0), 100), FlowStep.Color(500, new(255, 120, 0), 5)] },
+        new() { Name = "Lava", IsBuiltIn = true, Steps =
+            [FlowStep.Color(3500, new(255, 20, 0), 90), FlowStep.Color(3500, new(255, 100, 0), 60), FlowStep.Color(3500, new(160, 0, 20), 40), FlowStep.Color(3500, new(255, 60, 0), 100)] },
+        new() { Name = "Sonnenuntergang", IsBuiltIn = true, Steps =
+            [FlowStep.Color(6000, new(255, 160, 0), 80), FlowStep.Color(6000, new(255, 70, 0), 60), FlowStep.Color(6000, new(220, 0, 80), 40), FlowStep.Color(6000, new(110, 0, 140), 25)] },
+        new() { Name = "Farbwechsel sanft", IsBuiltIn = true, Steps = Enumerable.Range(0, 12)
+            .Select(i => FlowStep.Color(4000, RgbColor.FromHsv(i * 30, 90, 100), 70)).ToList() },
     ];
 }
 

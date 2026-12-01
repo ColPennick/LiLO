@@ -4,7 +4,9 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiLO.App.Services;
+using LiLO.Core.Persistence;
 using LiLO.Core.Presets;
+using LiLO.Core.Sync;
 
 namespace LiLO.App.ViewModels;
 
@@ -149,6 +151,40 @@ public sealed partial class MainViewModel
 
     [RelayCommand]
     private void OpenConfigFolder() => Open(ConfigFolder);
+
+    [RelayCommand]
+    private void OpenErrorLogFolder() => Open(Path.GetDirectoryName(ErrorLog.Path)!);
+
+    [RelayCommand]
+    private async Task ResetSyncSettingsAsync()
+    {
+        if (!_dialogs.Confirm("Alle Ambilight- und Musik-Einstellungen auf Standardwerte zurücksetzen? Gespeicherte Profile bleiben erhalten.")) return;
+        await ResetSyncCoreAsync();
+        SyncStatus = "Standardwerte wiederhergestellt.";
+    }
+
+    private async Task ResetSyncCoreAsync()
+    {
+        if (SyncRunning) await StopSyncAsync();
+        SelectedSyncProfile = null;
+        var defaults = new SyncSettings();
+        ApplySyncSettings(defaults);
+        await _config.UpdateAsync(c => c.Settings = c.Settings with { Sync = defaults });
+    }
+
+    [RelayCommand]
+    private async Task ResetOptionsAsync()
+    {
+        if (!_dialogs.Confirm("Alle Optionen (Darstellung, Verhalten, Ambilight und Musik) auf Standardwerte zurücksetzen? Lampen, Gruppen, Szenen, Profile, Animationen, Trigger und Zeitpläne bleiben unverändert.")) return;
+        await ResetSyncCoreAsync();
+        var defaults = new AppSettings();
+        await _config.UpdateAsync(c => c.Settings = c.Settings with { Theme = defaults.Theme, CloseToTray = defaults.CloseToTray });
+        Theme = defaults.Theme;
+        ThemeService.Apply(defaults.Theme);
+        CloseToTray = defaults.CloseToTray;
+        AnimationSpeed = 1;
+        SettingsStatus = "Optionen auf Standardwerte zurückgesetzt.";
+    }
 
     [RelayCommand]
     private void OpenErrorLog()

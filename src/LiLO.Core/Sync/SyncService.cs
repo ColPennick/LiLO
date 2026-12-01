@@ -54,6 +54,9 @@ public sealed record SyncSettings
     public AudioResponse AudioResponse { get; init; } = AudioResponse.Balanced;
     public double AudioNoiseGate { get; init; } = 0.0005;
     public bool AudioFollowBrightness { get; init; } = true;
+    public int BeatRestBrightness { get; init; } = 1;
+    public bool BeatCycleColors { get; init; }
+    public ColorTrio BeatPulseColors { get; init; } = ColorTrio.BeatDefault;
 
     /// <summary>Ambilight saturation factor (1 = unchanged).</summary>
     public double Saturation { get; init; } = 1.0;
@@ -207,6 +210,9 @@ public sealed class SyncService
                             : live.AudioNoiseGate,
                         FollowBrightness = live.AudioFollowBrightness,
                         MaxBrightness = live.Brightness,
+                        BeatRestBrightness = live.BeatRestBrightness,
+                        BeatCycleColors = live.BeatCycleColors,
+                        BeatColors = live.BeatPulseColors,
                         Colors = !s.CustomColors ? null : s.AudioMode switch
                         {
                             AudioVisualMode.Level => s.LevelColors,

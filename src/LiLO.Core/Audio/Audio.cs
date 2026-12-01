@@ -90,6 +90,59 @@ internal sealed class RelativeAudioLevel
     }
 }
 
+/// <summary>Detects rising bass transients against a recent baseline; never predicts beats.</summary>
+internal sealed class BassOnsetDetector
+{
+    public const int BandCount = 3;
+    private const double Alpha = 0.04;
+
+    private readonly double[] _mean = new double[BandCount], _variance = new double[BandCount], _previous = new double[BandCount];
+    private readonly Queue<long> _intervals = new();
+    private long _lastOnset = long.MinValue;
+
+    public bool Process(double bass, bool gated, double noiseGate, long nowMilliseconds) =>
+        Process([bass, 0, 0], gated, noiseGate, nowMilliseconds);
+
+    /// <summary>
+    /// Every bass sub-band keeps its own adaptive baseline (mean and deviation), so the detector adjusts to each song's
+    /// bass range. A beat is a clear, rising excursion above the baseline in any band.
+    /// </summary>
+    public bool Process(ReadOnlySpan<double> bands, bool gated, double noiseGate, long nowMilliseconds)
+    {
+        var onset = false;
+        for (var i = 0; i < BandCount; i++)
+        {
+            var value = gated || i >= bands.Length ? 0 : Math.Max(0, bands[i]);
+            var deviation = Math.Max(Math.Sqrt(_variance[i]), _mean[i] * 0.3);
+            if (value > Math.Max(noiseGate * 0.25, _mean[i] + 2 * deviation)
+                && value > _previous[i] * 1.2
+                && value - _previous[i] > _mean[i] * 0.25)
+                onset = true;
+            var delta = value - _mean[i];
+            _mean[i] += Alpha * delta;
+            _variance[i] = (1 - Alpha) * (_variance[i] + Alpha * delta * delta);
+            _previous[i] = value;
+        }
+
+        if (!onset || (_lastOnset != long.MinValue && nowMilliseconds - _lastOnset < MinInterval())) return false;
+        if (_lastOnset != long.MinValue && nowMilliseconds - _lastOnset < 2000)
+        {
+            _intervals.Enqueue(nowMilliseconds - _lastOnset);
+            if (_intervals.Count > 8) _intervals.Dequeue();
+        }
+        _lastOnset = nowMilliseconds;
+        return true;
+    }
+
+    // Refractory time follows the recent tempo, so fast beats are not swallowed and hi-hat flutter is ignored.
+    private double MinInterval()
+    {
+        if (_intervals.Count < 3) return 220;
+        var sorted = _intervals.Order().ToArray();
+        return Math.Clamp(sorted[sorted.Length / 2] * 0.55, 180, 350);
+    }
+}
+
 /// <summary>Energy-based beat detector: a beat is energy well above the recent average.</summary>
 public sealed class BeatDetector
 {

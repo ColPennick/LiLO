@@ -268,14 +268,35 @@ public sealed partial class MainViewModel : ObservableObject
         if (!flow.IsBuiltIn && _dialogs.Confirm($"Animation '{flow.Name}' löschen?")) await _animations.DeleteAsync(flow);
     }
 
+    [ObservableProperty] private double _animationSpeed = 1;
+    [ObservableProperty] private double _animationSpeedSlider = 1;
+    private bool _syncingSpeed;
+
+    partial void OnAnimationSpeedChanged(double value)
+    {
+        if (_syncingSpeed) return;
+        _syncingSpeed = true;
+        AnimationSpeedSlider = Math.Clamp(value, 0.1, 5);
+        _syncingSpeed = false;
+    }
+
+    partial void OnAnimationSpeedSliderChanged(double value)
+    {
+        if (_syncingSpeed) return;
+        _syncingSpeed = true;
+        AnimationSpeed = Math.Round(value, 2);
+        _syncingSpeed = false;
+    }
+
     [RelayCommand]
     private async Task StartAnimationAsync(ColorFlow flow)
     {
         try
         {
-            await _animations.StartAsync(flow, AllDevices());
+            var speed = Math.Clamp(AnimationSpeed <= 0 ? 1 : AnimationSpeed, 0.05, 50);
+            await _animations.StartAsync(flow with { Speed = flow.Speed * speed }, AllDevices());
             SetActive($"Animation „{flow.Name}“");
-            StatusText = $"Animation '{flow.Name}' läuft.";
+            StatusText = $"Animation '{flow.Name}' läuft (Tempo {speed:0.##}×).";
         }
         catch (Exception ex) { StatusText = $"Animation fehlgeschlagen: {ex.Message}"; }
     }
