@@ -45,6 +45,11 @@ public interface IColorSink
     ValueTask PushAsync(RgbColor color, CancellationToken ct);
 }
 
+public interface IWhiteColorSink
+{
+    ValueTask SetColorTemperatureAsync(int kelvin, CancellationToken ct);
+}
+
 public sealed class DeviceColorSink : IColorSink
 {
     private readonly ILightDevice _device;

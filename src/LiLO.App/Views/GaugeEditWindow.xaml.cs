@@ -11,16 +11,16 @@ public partial class GaugeEditWindow : Window
 {
     private sealed class StopRow : System.ComponentModel.INotifyPropertyChanged
     {
-        private string _color = "#FFFFFF";
+        private LightState _selection = LightSelection.Rgb(new RgbColor(255, 255, 255));
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public double Position { get; set; }
-        public string Color
+        public LightState Selection
         {
-            get => _color;
-            set { _color = value; PropertyChanged?.Invoke(this, new(nameof(Color))); PropertyChanged?.Invoke(this, new(nameof(Preview))); }
+            get => _selection;
+            set { _selection = value; PropertyChanged?.Invoke(this, new(nameof(Description))); PropertyChanged?.Invoke(this, new(nameof(Preview))); }
         }
-        public System.Windows.Media.Brush Preview =>
-            ColorParser.TryParse(Color, out var c) ? LiLO.App.Services.Swatches.Solid(c) : System.Windows.Media.Brushes.Transparent;
+        public string Description => LightSelection.Describe(Selection);
+        public System.Windows.Media.Brush Preview => LiLO.App.Services.Swatches.Solid(LightSelection.Preview(Selection));
     }
 
     private sealed record DeviceChoice(string Id, string Name);
@@ -47,7 +47,7 @@ public partial class GaugeEditWindow : Window
         MaxBox.Text = Fmt(g.Max);
         BrightBox.Text = g.Brightness.ToString(CultureInfo.InvariantCulture);
         IntervalBox.Text = g.IntervalSeconds.ToString(CultureInfo.InvariantCulture);
-        foreach (var s in g.Stops) _stops.Add(new StopRow { Position = Math.Round(s.Position * 100), Color = s.Color.ToHex() });
+        foreach (var s in g.Stops) _stops.Add(new StopRow { Position = Math.Round(s.Position * 100), Selection = s.Selection ?? LightSelection.Rgb(s.Color) });
         UnitText.Text = ((MetricInfo)MetricBox.SelectedItem).Unit;
         _loading = false;
     }
@@ -69,7 +69,8 @@ public partial class GaugeEditWindow : Window
     private void SetStops(params (double Pos, string Color)[] stops)
     {
         _stops.Clear();
-        foreach (var (p, c) in stops) _stops.Add(new StopRow { Position = p, Color = c });
+        foreach (var (p, c) in stops)
+            if (ColorParser.TryParse(c, out var color)) _stops.Add(new StopRow { Position = p, Selection = LightSelection.Rgb(color) });
     }
 
     private void PresetGreenRed_Click(object sender, RoutedEventArgs e) => SetStops((0, "#00FF00"), (50, "#FFC800"), (100, "#FF0000"));
@@ -77,11 +78,10 @@ public partial class GaugeEditWindow : Window
     private void PickStop_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is not StopRow row) return;
-        var initial = ColorParser.TryParse(row.Color, out var c) ? c : new RgbColor(255, 255, 255);
-        if (ColorEdit.Pick(this, initial) is { } picked) row.Color = picked.ToHex();
+        if (ColorEdit.PickSelection(this, row.Selection) is { } picked) row.Selection = picked;
     }
 
-    private void AddStop_Click(object sender, RoutedEventArgs e) => _stops.Add(new StopRow { Position = 100, Color = "#FFFFFF" });
+    private void AddStop_Click(object sender, RoutedEventArgs e) => _stops.Add(new StopRow { Position = 100 });
     private void RemoveStop_Click(object sender, RoutedEventArgs e)
     {
         if (StopGrid.SelectedItem is StopRow r) _stops.Remove(r);
@@ -99,8 +99,7 @@ public partial class GaugeEditWindow : Window
         var stops = new List<ColorStop>();
         foreach (var s in _stops)
         {
-            if (!ColorParser.TryParse(s.Color, out var c)) { Warn($"Ungültige Farbe '{s.Color}'."); return; }
-            stops.Add(new ColorStop(Math.Clamp(s.Position, 0, 100) / 100.0, c));
+            stops.Add(new ColorStop(Math.Clamp(s.Position, 0, 100) / 100.0, LightSelection.Preview(s.Selection)) { Selection = s.Selection });
         }
 
         Result = (_existing ?? new GaugeRule { Id = Guid.NewGuid().ToString("N"), Name = "" }) with

@@ -20,6 +20,8 @@ public sealed class GroupViewModel : LightControlViewModel
     public string Members => $"{Group.DeviceIds.Count} Lampe(n)";
 
     private DeviceTarget Target => new() { GroupIds = [Group.Id] };
+    protected override string CommandSuccessStatus =>
+        _registry.Resolve(Target).Any(d => d is GoveeDevice) ? "Gesendet (Govee unbestätigt)" : "Online";
 
     public async Task RefreshAsync()
     {

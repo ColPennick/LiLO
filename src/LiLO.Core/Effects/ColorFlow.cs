@@ -1,10 +1,14 @@
 ﻿using System.Collections.ObjectModel;
+using System.Collections.Concurrent;
 using LiLO.Core.Devices;
 using LiLO.Core.Persistence;
+using LiLO.Core.Scenes;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LiLO.Core.Effects;
 
-public enum FlowStepKind { Color = 1, ColorTemperature = 2, Pause = 7 }
+public enum FlowStepKind { Color = 1, ColorTemperature = 2, Pause = 7, Off = 8 }
 
 public enum FlowEndAction { Recover = 0, Stay = 1, TurnOff = 2 }
 
@@ -14,6 +18,7 @@ public sealed record FlowStep(int DurationMs, FlowStepKind Kind, int Value, int 
     public static FlowStep Color(int ms, RgbColor c, int brightness = -1) => new(ms, FlowStepKind.Color, c.ToInt(), brightness);
     public static FlowStep White(int ms, int kelvin, int brightness = -1) => new(ms, FlowStepKind.ColorTemperature, kelvin, brightness);
     public static FlowStep Pause(int ms) => new(ms, FlowStepKind.Pause, 0, 0);
+    public static FlowStep Off(int ms) => new(ms, FlowStepKind.Off, 0, 0);
 }
 
 /// <summary>
@@ -41,6 +46,7 @@ public sealed record ColorFlow
         {
             FlowStepKind.Color => $"{duration},1,{s.Value & 0xFFFFFF},{Bright(s.Brightness)}",
             FlowStepKind.ColorTemperature => $"{duration},2,{Math.Clamp(s.Value, 1700, 6500)},{Bright(s.Brightness)}",
+            FlowStepKind.Off => throw new NotSupportedException("Aus-Schritte benötigen eine lokale Animation."),
             _ => $"{duration},7,0,0",
         };
     }));
@@ -99,13 +105,17 @@ public static class BuiltInFlows
 }
 
 /// <summary>Built-in plus user animations and their execution on lamps.</summary>
-public sealed class AnimationService
+public sealed class AnimationService : IAsyncDisposable, IDisposable
 {
     private readonly ConfigurationContext _config;
+    private readonly ILogger _logger;
+    private readonly SemaphoreSlim _localGate = new(1, 1);
+    private readonly ConcurrentDictionary<string, LocalFlow> _localFlows = new();
 
-    public AnimationService(ConfigurationContext config)
+    public AnimationService(ConfigurationContext config, ILogger<AnimationService>? logger = null)
     {
         _config = config;
+        _logger = (ILogger?)logger ?? NullLogger.Instance;
         Reload();
     }
 
@@ -136,19 +146,102 @@ public sealed class AnimationService
         Reload();
     }
 
-    public Task StartAsync(ColorFlow flow, IEnumerable<ILightDevice> devices, CancellationToken ct = default) =>
-        RunAll(devices, d => d.StartFlowAsync(flow, ct));
+    public async Task StartAsync(ColorFlow flow, IEnumerable<ILightDevice> devices, CancellationToken ct = default)
+    {
+        var targets = devices.DistinctBy(d => d.Info.Id).ToList();
+        var local = flow.Steps.Any(s => s.Kind == FlowStepKind.Off);
+        if (local && flow.Steps.Any(s => s.DurationMs / Math.Clamp(flow.Speed, 0.05, 50) < 3000))
+            throw new ArgumentException("Animationen mit Aus-Schritten benötigen mindestens 3 Sekunden pro Schritt, um das Lampen-Befehlslimit einzuhalten.");
+        await _localGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            foreach (var device in targets) await StopLocalAsync(device.Info.Id).ConfigureAwait(false);
+            if (!local) await RunAll(targets, d => d.StartFlowAsync(flow, ct)).ConfigureAwait(false);
+            else await RunAll(targets, async d =>
+            {
+                var previous = (await d.GetStateAsync(ct).ConfigureAwait(false)).ToLightState();
+                var cancellation = new CancellationTokenSource();
+                var task = RunLocalAsync(d, flow, previous, cancellation.Token);
+                _localFlows[d.Info.Id] = new LocalFlow(cancellation, task);
+            }).ConfigureAwait(false);
+        }
+        finally { _localGate.Release(); }
+    }
 
-    public Task StopAsync(IEnumerable<ILightDevice> devices, CancellationToken ct = default) =>
-        RunAll(devices, d => d.StopFlowAsync(ct));
+    public async Task StopAsync(IEnumerable<ILightDevice> devices, CancellationToken ct = default)
+    {
+        var targets = devices.DistinctBy(d => d.Info.Id).ToList();
+        await _localGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var native = new List<ILightDevice>();
+            foreach (var device in targets)
+                if (!await StopLocalAsync(device.Info.Id).ConfigureAwait(false)) native.Add(device);
+            await RunAll(native, d => d.StopFlowAsync(ct)).ConfigureAwait(false);
+        }
+        finally { _localGate.Release(); }
+    }
+
+    private async Task RunLocalAsync(ILightDevice device, ColorFlow flow, LightState previous, CancellationToken ct)
+    {
+        try
+        {
+            var repetitions = 0;
+            while (flow.Repeat <= 0 || repetitions++ < flow.Repeat)
+            {
+                foreach (var step in flow.Steps)
+                {
+                    var duration = TimeSpan.FromMilliseconds(Math.Max(50, step.DurationMs / Math.Clamp(flow.Speed, 0.05, 50)));
+                    var state = step.Kind switch
+                    {
+                        FlowStepKind.Color => LightSelection.Rgb(RgbColor.FromInt(step.Value), step.Brightness < 1 ? 100 : step.Brightness),
+                        FlowStepKind.ColorTemperature => LightSelection.White(step.Value, step.Brightness < 1 ? 100 : step.Brightness),
+                        FlowStepKind.Off => LightSelection.Off(),
+                        _ => null,
+                    };
+                    if (state is not null) await device.ApplyAsync(state, duration, ct).ConfigureAwait(false);
+                    await Task.Delay(duration, ct).ConfigureAwait(false);
+                }
+            }
+            if (flow.EndAction == FlowEndAction.Recover)
+                await device.ApplyAsync(previous, TimeSpan.FromMilliseconds(300), ct).ConfigureAwait(false);
+            else if (flow.EndAction == FlowEndAction.TurnOff)
+                await device.SetPowerAsync(false, null, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) { _logger.LogWarning(ex, "Lokale Animation '{Flow}' für {Device} fehlgeschlagen", flow.Name, device.Info.Name); }
+    }
+
+    private async Task<bool> StopLocalAsync(string id)
+    {
+        if (!_localFlows.TryRemove(id, out var local)) return false;
+        local.Cancellation.Cancel();
+        await local.Task.ConfigureAwait(false);
+        local.Cancellation.Dispose();
+        return true;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _localGate.WaitAsync().ConfigureAwait(false);
+        try { foreach (var id in _localFlows.Keys.ToArray()) await StopLocalAsync(id).ConfigureAwait(false); }
+        finally { _localGate.Release(); _localGate.Dispose(); }
+    }
+
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    private sealed record LocalFlow(CancellationTokenSource Cancellation, Task Task);
 
     private static async Task RunAll(IEnumerable<ILightDevice> devices, Func<ILightDevice, Task> action)
     {
         var results = await Task.WhenAll(devices.Select(async d =>
         {
-            try { await action(d).ConfigureAwait(false); return true; }
-            catch (Exception ex) when (ex is not OperationCanceledException) { return false; }
+            try { await action(d).ConfigureAwait(false); return (Success: true, Unsupported: false); }
+            catch (NotSupportedException) { return (Success: false, Unsupported: true); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { return (Success: false, Unsupported: false); }
         })).ConfigureAwait(false);
-        if (results.Length > 0 && results.All(r => !r)) throw new Protocol.YeelightException("Keine Lampe erreichbar");
+        if (results.Any(r => r.Unsupported))
+            throw new NotSupportedException("Mindestens eine Lampe unterstützt keine LiLO-Animationen; andere Lampen können den Befehl bereits ausgeführt haben.");
+        if (results.Length > 0 && results.All(r => !r.Success)) throw new Protocol.YeelightException("Keine Lampe erreichbar");
     }
 }

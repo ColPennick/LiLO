@@ -97,13 +97,16 @@ public class AudioGainTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class RecordingSink : IColorSink, IBrightnessSink
+    private sealed class RecordingSink : IColorSink, IWhiteColorSink, IBrightnessSink
     {
         public List<int> Brightness { get; } = [];
         public List<RgbColor> Colors { get; } = [];
-        public ValueTask PushAsync(RgbColor color, CancellationToken ct) { Colors.Add(color); return ValueTask.CompletedTask; }
+        public List<string> ColorCommands { get; } = [];
+        public List<bool> Power { get; } = [];
+        public ValueTask PushAsync(RgbColor color, CancellationToken ct) { Colors.Add(color); ColorCommands.Add("rgb"); return ValueTask.CompletedTask; }
+        public ValueTask SetColorTemperatureAsync(int kelvin, CancellationToken ct) { ColorCommands.Add($"kelvin:{kelvin}"); return ValueTask.CompletedTask; }
         public ValueTask SetBrightnessAsync(int percent, CancellationToken ct) { Brightness.Add(percent); return ValueTask.CompletedTask; }
-        public ValueTask SetPowerAsync(bool on, CancellationToken ct) => ValueTask.CompletedTask;
+        public ValueTask SetPowerAsync(bool on, CancellationToken ct) { Power.Add(on); return ValueTask.CompletedTask; }
     }
 
     private sealed class BassPulseAudio : IAudioSource
@@ -152,6 +155,60 @@ public class AudioGainTests
             new AudioVisualizerSettings { Mode = AudioVisualMode.BeatPulse, BeatCycleColors = true, BeatColors = colors },
             [sink], cts.Token);
         Assert.Equal([colors.First, colors.Second], sink.Colors);
+    }
+
+    [Fact]
+    public async Task BeatPulseTransitionsBetweenConfiguredColors()
+    {
+        var sink = new RecordingSink();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1600));
+        var start = new RgbColor(0, 0, 255);
+        var target = new RgbColor(255, 0, 0);
+        await new AudioVisualizer(new BassPulseAudio()).RunAsync(
+            new AudioVisualizerSettings { Mode = AudioVisualMode.BeatPulse, BeatColorTransition = true, BeatStartColor = start, BeatTargetColor = target },
+            [sink], cts.Token);
+        Assert.Equal(start, sink.Colors.First());
+        Assert.Contains(target, sink.Colors);
+        Assert.InRange(sink.Colors.Last().B, 245, 255);
+    }
+
+    [Fact]
+    public async Task AudioSwitchesBetweenRealWhiteAndRgbLive()
+    {
+        var sink = new RecordingSink();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        var calls = 0;
+        var settings = new AudioVisualizerSettings { Mode = AudioVisualMode.BeatPulse };
+        await new AudioVisualizer(new ConstantAudio(0)).RunAsync(settings, [sink], cts.Token, () =>
+        {
+            calls++;
+            return calls < 3 ? settings
+                : calls < 5 ? settings with { UseWhite = true, WhiteKelvin = 2700 }
+                : calls < 7 ? settings with { UseWhite = true, WhiteKelvin = 5000 }
+                : settings;
+        });
+        Assert.Equal(["rgb", "kelvin:2700", "kelvin:5000", "rgb"], sink.ColorCommands);
+    }
+
+    [Fact]
+    public async Task AudioPaletteKeepsWhiteOffAndBlackDistinct()
+    {
+        var sink = new RecordingSink();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        var calls = 0;
+        var settings = new AudioVisualizerSettings { Mode = AudioVisualMode.Level, FollowBrightness = false, MaxBrightness = 100 };
+        await new AudioVisualizer(new ConstantAudio(0)).RunAsync(settings, [sink], cts.Token, () =>
+        {
+            calls++;
+            var selection = calls < 4 ? LightSelection.White(4200, 35)
+                : calls < 7 ? LightSelection.Off() : LightSelection.Rgb(new RgbColor(0, 0, 0), 40);
+            return settings with { Colors = ColorTrio.FromSelections([selection]) };
+        });
+        Assert.Equal(["kelvin:4200", "rgb"], sink.ColorCommands);
+        Assert.Equal([false, true], sink.Power);
+        Assert.Equal(new RgbColor(0, 0, 0), sink.Colors.Single());
+        Assert.Contains(35, sink.Brightness);
+        Assert.Contains(40, sink.Brightness);
     }
 
     [Theory]

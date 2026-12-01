@@ -41,13 +41,13 @@ public static class Swatches
     {
         var colors = f.Steps
             .Where(s => s.Kind != FlowStepKind.Pause)
-            .Select(s => s.Kind == FlowStepKind.Color ? RgbColor.FromInt(s.Value) : ColorParser.FromKelvin(s.Value))
+            .Select(s => s.Kind == FlowStepKind.Color ? RgbColor.FromInt(s.Value) : s.Kind == FlowStepKind.Off ? new RgbColor(0, 0, 0) : ColorParser.FromKelvin(s.Value))
             .ToList();
         return Gradient(colors.Select((c, i) => (colors.Count == 1 ? 0 : i / (double)(colors.Count - 1), c)).ToList());
     }
 
     public static Brush OfGauge(GaugeRule g) =>
-        Gradient(g.Stops.OrderBy(s => s.Position).Select(s => (s.Position, s.Color)).ToList());
+        Gradient(g.Stops.OrderBy(s => s.Position).Select(s => (s.Position, s.Selection is { } choice ? LightSelection.Preview(choice) : s.Color)).ToList());
 }
 
 /// <summary>LightPreset, ColorFlow or a color text to a brush for list swatches.</summary>

@@ -16,12 +16,14 @@ public sealed record LightAction
     public int TransitionMs { get; init; } = 500;
     public EffectKind Effect { get; init; } = EffectKind.None;
     public RgbColor EffectColor { get; init; } = new(255, 255, 255);
+    public int? EffectColorTemperature { get; init; }
+    public LightState? EffectSelection { get; init; }
     public int EffectCount { get; init; } = 3;
 }
 
 public interface IEffectService
 {
-    Task PlayAsync(IReadOnlyList<ILightDevice> devices, EffectKind kind, RgbColor color, int count, CancellationToken ct = default);
+    Task PlayAsync(IReadOnlyList<ILightDevice> devices, EffectKind kind, RgbColor color, int count, int? colorTemperature = null, CancellationToken ct = default, LightState? selection = null);
 }
 
 /// <summary>Plays a short effect and restores the previous lamp state afterwards.</summary>
@@ -29,37 +31,32 @@ public sealed class EffectService : IEffectService
 {
     private static readonly TimeSpan Period = TimeSpan.FromMilliseconds(500);
 
-    public async Task PlayAsync(IReadOnlyList<ILightDevice> devices, EffectKind kind, RgbColor color, int count, CancellationToken ct = default)
+    public async Task PlayAsync(IReadOnlyList<ILightDevice> devices, EffectKind kind, RgbColor color, int count, int? colorTemperature = null, CancellationToken ct = default, LightState? selection = null)
     {
         if (kind == EffectKind.None || devices.Count == 0) return;
-        await Task.WhenAll(devices.Select(d => PlayOneAsync(d, kind, color, Math.Clamp(count, 1, 20), ct))).ConfigureAwait(false);
+        selection ??= colorTemperature is { } k ? LightSelection.White(k) : LightSelection.Rgb(color);
+        await Task.WhenAll(devices.Select(d => PlayOneAsync(d, kind, selection, Math.Clamp(count, 1, 20), ct))).ConfigureAwait(false);
     }
 
-    private static async Task PlayOneAsync(ILightDevice device, EffectKind kind, RgbColor color, int count, CancellationToken ct)
+    private static async Task PlayOneAsync(ILightDevice device, EffectKind kind, LightState selection, int count, CancellationToken ct)
     {
+        var previous = (await device.GetStateAsync(ct).ConfigureAwait(false)).ToLightState();
         try
         {
-            var previous = (await device.GetStateAsync(ct).ConfigureAwait(false)).ToLightState();
-            await device.ApplyAsync(new LightState { Power = true, Rgb = color, Brightness = 1 }, null, ct).ConfigureAwait(false);
-            try
+            await device.ApplyAsync(selection.Power == false ? LightSelection.Off() : selection with { Power = true, Brightness = 1 }, null, ct).ConfigureAwait(false);
+            for (var i = 0; i < count; i++)
             {
-                for (var i = 0; i < count; i++)
-                {
-                    var rise = kind == EffectKind.Blink ? (TimeSpan?)null : Period / 2;
-                    await device.SetBrightnessAsync(100, rise, ct).ConfigureAwait(false);
-                    await Task.Delay(Period / 2, ct).ConfigureAwait(false);
-                    await device.SetBrightnessAsync(1, rise, ct).ConfigureAwait(false);
-                    await Task.Delay(Period / 2, ct).ConfigureAwait(false);
-                }
-            }
-            finally
-            {
-                await device.ApplyAsync(previous, TimeSpan.FromMilliseconds(300), CancellationToken.None).ConfigureAwait(false);
+                if (selection.Power == false) { await Task.Delay(Period, ct).ConfigureAwait(false); continue; }
+                var rise = kind == EffectKind.Blink ? (TimeSpan?)null : Period / 2;
+                await device.SetBrightnessAsync(Math.Clamp(selection.Brightness ?? 100, 1, 100), rise, ct).ConfigureAwait(false);
+                await Task.Delay(Period / 2, ct).ConfigureAwait(false);
+                await device.SetBrightnessAsync(1, rise, ct).ConfigureAwait(false);
+                await Task.Delay(Period / 2, ct).ConfigureAwait(false);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        finally
         {
-            // An unreachable lamp must not break effects on the remaining lamps.
+            await device.ApplyAsync(previous, TimeSpan.FromMilliseconds(300), CancellationToken.None).ConfigureAwait(false);
         }
     }
 }
@@ -103,7 +100,7 @@ public sealed class ActionExecutor : IActionExecutor
             if (flow is not null) await _animations.StartAsync(flow, devices, ct).ConfigureAwait(false);
         }
 
-        await _effects.PlayAsync(devices, action.Effect, action.EffectColor, action.EffectCount, ct).ConfigureAwait(false);
+        await _effects.PlayAsync(devices, action.Effect, action.EffectColor, action.EffectCount, action.EffectColorTemperature, ct, action.EffectSelection).ConfigureAwait(false);
     }
 }
 

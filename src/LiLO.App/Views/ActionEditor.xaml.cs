@@ -12,7 +12,7 @@ public partial class ActionEditor : UserControl
     private static readonly KeyValuePair<string, string>[] Kinds =
     [
         new("scene", "Szene laden"), new("flow", "Animation starten"), new("color", "Farbe setzen"),
-        new("white", "Weißlicht setzen"), new("blink", "Blinken"), new("pulse", "Pulsieren"),
+        new("blink", "Blinken"), new("pulse", "Pulsieren"),
         new("on", "Einschalten"), new("off", "Ausschalten"),
     ];
 
@@ -32,8 +32,7 @@ public partial class ActionEditor : UserControl
         TargetBox.SelectedIndex = 0;
         if (scenes.Count > 0) SceneBox.SelectedIndex = 0;
         if (flows.Count > 0) FlowBox.SelectedIndex = 0;
-        ColorBox.Value = new RgbColor(255, 0, 0);
-        KelvinBox.Text = "2700";
+        ColorBox.Selection = LightSelection.Rgb(new RgbColor(255, 0, 0));
         ExtraBox.Text = "100";
 
         if (action is not null) Load(action);
@@ -48,14 +47,15 @@ public partial class ActionEditor : UserControl
         else if (a.Effect != EffectKind.None)
         {
             KindBox.SelectedValue = a.Effect == EffectKind.Blink ? "blink" : "pulse";
-            ColorBox.Value = a.EffectColor;
+            ColorBox.Selection = a.EffectSelection ?? (a.EffectColorTemperature is { } effectKelvin
+                ? LightSelection.White(effectKelvin) : LightSelection.Rgb(a.EffectColor));
             ExtraBox.Text = a.EffectCount.ToString(CultureInfo.InvariantCulture);
         }
         else if (a.State is { } s)
         {
             if (s.Power == false) KindBox.SelectedValue = "off";
-            else if (s.Rgb is { } rgb) { KindBox.SelectedValue = "color"; ColorBox.Value = rgb; }
-            else if (s.ColorTemperature is { } k) { KindBox.SelectedValue = "white"; KelvinBox.Text = k.ToString(CultureInfo.InvariantCulture); }
+            else if (s.Rgb is { } rgb) { KindBox.SelectedValue = "color"; ColorBox.Selection = LightSelection.Rgb(rgb, s.Brightness ?? 100); }
+            else if (s.ColorTemperature is { } k) { KindBox.SelectedValue = "color"; ColorBox.Selection = LightSelection.White(k, s.Brightness ?? 100); }
             else KindBox.SelectedValue = "on";
             if (s.Brightness is { } b) ExtraBox.Text = b.ToString(CultureInfo.InvariantCulture);
         }
@@ -72,9 +72,9 @@ public partial class ActionEditor : UserControl
         var k = Kind;
         SceneBox.Visibility = SceneLabel.Visibility = V(k == "scene");
         FlowBox.Visibility = FlowLabel.Visibility = V(k == "flow");
-        ColorBox.Visibility = ColorLabel.Visibility = V(k is "color" or "blink" or "pulse");
-        KelvinBox.Visibility = KelvinLabel.Visibility = V(k == "white");
-        ExtraBox.Visibility = ExtraLabel.Visibility = V(k is "color" or "white" or "blink" or "pulse" or "on");
+        var effect = k is "blink" or "pulse";
+        ColorBox.Visibility = ColorLabel.Visibility = V(k == "color" || effect);
+        ExtraBox.Visibility = ExtraLabel.Visibility = V(k is "blink" or "pulse" or "on");
         TargetBox.IsEnabled = k != "scene";
         ExtraLabel.Text = k is "blink" or "pulse" ? "Anzahl" : "Helligkeit %";
     }
@@ -86,8 +86,13 @@ public partial class ActionEditor : UserControl
         var id = TargetBox.SelectedValue as string ?? "";
         var target = new DeviceTarget { DeviceIds = id.Length == 0 ? [] : [id] };
         var extra = int.TryParse(ExtraBox.Text, out var n) ? n : -1;
-        var color = ColorBox.Value;
-        if (Kind is "color" or "white" or "on" && extra is < 1 or > 100)
+        var selection = ColorBox.Selection ?? LightSelection.Rgb(new RgbColor(255, 0, 0));
+        if (Kind is "color" or "blink" or "pulse" && !ColorBox.IsInputValid)
+        {
+            error = "Bitte eine gültige Farbe, Kelvinzahl oder Aus eingeben.";
+            return null;
+        }
+        if (Kind == "on" && extra is < 1 or > 100)
         {
             error = "Helligkeit muss 1–100 sein.";
             return null;
@@ -102,10 +107,7 @@ public partial class ActionEditor : UserControl
                 if (FlowBox.SelectedValue is not string fn) { error = "Bitte eine Animation wählen."; return null; }
                 return new LightAction { Target = target, FlowName = fn };
             case "color":
-                return new LightAction { Target = target, State = new LightState { Power = true, Rgb = color, Brightness = extra } };
-            case "white":
-                if (!int.TryParse(KelvinBox.Text, out var k) || k is < 1700 or > 6500) { error = "Kelvin muss 1700–6500 sein."; return null; }
-                return new LightAction { Target = target, State = new LightState { Power = true, ColorTemperature = k, Brightness = extra } };
+                return new LightAction { Target = target, State = selection };
             case "on":
                 return new LightAction { Target = target, State = new LightState { Power = true, Brightness = extra } };
             case "off":
@@ -115,7 +117,9 @@ public partial class ActionEditor : UserControl
                 {
                     Target = target,
                     Effect = Kind == "blink" ? EffectKind.Blink : EffectKind.Pulse,
-                    EffectColor = color,
+                    EffectColor = selection.Rgb ?? new RgbColor(255, 255, 255),
+                    EffectColorTemperature = selection.ColorTemperature,
+                    EffectSelection = selection,
                     EffectCount = Math.Clamp(extra < 1 ? 3 : extra, 1, 20),
                 };
         }

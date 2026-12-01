@@ -32,6 +32,10 @@ public partial class RuleEditWindow : Window
         ("process", "Programm gestartet", "text:Programmname (ohne .exe)", "process", null, false),
         ("process-stopped", "Programm beendet", "text:Programmname (ohne .exe)", "process-stopped", null, false),
         ("download", "Download abgeschlossen", null, "download", null, false),
+        ("sunrise", "Sonnenaufgang", null, "celestial", "sunrise", false),
+        ("sunset", "Sonnenuntergang", null, "celestial", "sunset", false),
+        ("moonrise", "Mondaufgang", null, "celestial", "moonrise", false),
+        ("moonset", "Monduntergang", null, "celestial", "moonset", false),
     ];
 
     private static readonly DayOfWeek[] Week =
