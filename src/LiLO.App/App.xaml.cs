@@ -9,6 +9,7 @@ using LiLO.Core.Discovery;
 using LiLO.Core.Effects;
 using LiLO.Core.Persistence;
 using LiLO.Core.Presets;
+using LiLO.Core.Protocol;
 using LiLO.Core.Scenes;
 using LiLO.Core.Scheduling;
 using LiLO.Core.Triggers;
@@ -75,13 +76,21 @@ public partial class App : Application
             {
                 s.AddSingleton<IConfigurationStore>(_ => new JsonConfigurationStore(JsonConfigurationStore.DefaultPath));
                 s.AddSingleton<ConfigurationContext>();
-                s.AddSingleton(DeviceRegistry.DefaultFactory());
+                s.AddSingleton<GoveeLanClient>();
+                s.AddSingleton<WindowsLampArrayService>();
+                s.AddSingleton<LightDeviceFactory>(sp =>
+                {
+                    var fallback = DeviceRegistry.DefaultFactory(govee: sp.GetRequiredService<GoveeLanClient>());
+                    var lampArrays = sp.GetRequiredService<WindowsLampArrayService>();
+                    return info => info.Manufacturer == "Windows Dynamic Lighting" ? lampArrays.Create(info) : fallback(info);
+                });
                 s.AddSingleton<IDeviceRegistry, DeviceRegistry>();
                 s.AddSingleton<IDeviceDiscovery, SsdpDeviceDiscovery>();
                 s.AddSingleton<ISceneService, SceneService>();
                 s.AddSingleton<IEffectService, EffectService>();
                 s.AddSingleton<IActionExecutor, ActionExecutor>();
                 s.AddSingleton<ITriggerSource, NetworkAvailabilityTriggerSource>();
+                s.AddSingleton<ITriggerSource, CelestialTriggerSource>();
                 s.AddSingleton<ITriggerSource, SystemLoadTriggerSource>();
                 s.AddSingleton<ITriggerSource, ProcessTriggerSource>(); s.AddSingleton<ITriggerSource, SystemStateTriggerSource>(); s.AddSingleton<ITriggerSource, DownloadTriggerSource>();
                 s.AddSingleton<SchedulerService>();

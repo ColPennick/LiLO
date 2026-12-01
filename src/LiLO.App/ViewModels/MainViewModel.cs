@@ -7,6 +7,7 @@ using LiLO.Core.Discovery;
 using LiLO.Core.Effects;
 using LiLO.Core.Persistence;
 using LiLO.Core.Presets;
+using LiLO.Core.Protocol;
 using LiLO.Core.Scenes;
 using LiLO.Core.Scheduling;
 using LiLO.Core.Triggers;
@@ -21,16 +22,21 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private readonly IDeviceRegistry _registry;
     private readonly IDeviceDiscovery _discovery;
+    private readonly GoveeLanClient _govee;
+    private readonly WindowsLampArrayService _lampArrays;
     private readonly ISceneService _scenes;
     private readonly IDialogService _dialogs;
     private readonly AnimationService _animations;
     private readonly ConfigurationContext _config;
 
     public MainViewModel(IDeviceRegistry registry, IDeviceDiscovery discovery, ISceneService scenes, IDialogService dialogs,
-        PresetService presets, AnimationService animations, ConfigurationContext config, LiLO.Core.Sync.SyncService sync)
+        PresetService presets, AnimationService animations, ConfigurationContext config, LiLO.Core.Sync.SyncService sync,
+        GoveeLanClient govee, WindowsLampArrayService lampArrays)
     {
         _registry = registry;
         _discovery = discovery;
+        _govee = govee;
+        _lampArrays = lampArrays;
         _scenes = scenes;
         _dialogs = dialogs;
         _presets = presets;
@@ -47,9 +53,6 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [ObservableProperty] private string _activeText = "Manuell";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasOverrides))] private string _overrideHint = "";
-    [ObservableProperty] private string _overrideDetails = "";
-    public bool HasOverrides => OverrideHint.Length > 0;
     private readonly Queue<DateTimeOffset> _externalHits = new();
     private bool _externalSeen;
 
@@ -60,33 +63,19 @@ public sealed partial class MainViewModel : ObservableObject
             // A single hit can be a false positive; two within two minutes indicate another client.
             _externalHits.Enqueue(e.At);
             while (_externalHits.Count > 0 && e.At - _externalHits.Peek() > TimeSpan.FromMinutes(2)) _externalHits.Dequeue();
-            if (_externalHits.Count >= 2 && !_externalSeen) { _externalSeen = true; RefreshAutomation(); }
+            if (_externalHits.Count >= 2) _externalSeen = true;
         }
         else
             SetActive($"{e.Text} (automatisch)", e.Color);
     }
-
-    private void RefreshAutomation()
-    {
-        var c = _config.Current;
-        var kinds = new List<string>();
-        var details = new List<string>();
-        var triggers = c.TriggerRules.Where(r => r.Enabled).Select(r => r.Name).ToList();
-        if (triggers.Count > 0) { kinds.Add("Trigger"); details.Add($"Trigger: {string.Join(", ", triggers)}"); }
-        var schedules = c.ScheduleRules.Where(r => r.Enabled).Select(r => r.Name).ToList();
-        if (schedules.Count > 0) { kinds.Add("Zeitpläne"); details.Add($"Zeitpläne: {string.Join(", ", schedules)}"); }
-        var gauges = c.Gauges.Where(g => g.Enabled).Select(g => g.Name).ToList();
-        if (gauges.Count > 0) { kinds.Add("Live-Anzeige"); details.Add($"Live-Anzeige: {string.Join(", ", gauges)}"); }
-        if (_externalSeen) { kinds.Add("externe Clients"); details.Add("Die Lampe wurde mehrfach von außerhalb von LiLO verändert."); }
-        OverrideHint = kinds.Count == 0 ? "" : $"Überschreibende Quellen: {string.Join(", ", kinds)}";
-        OverrideDetails = string.Join("\n", details);
-    }
     [ObservableProperty] private System.Windows.Media.Brush? _activeBrush;
+    [ObservableProperty] private bool _animationRunning;
 
     private void SetActive(string text, RgbColor? color = null)
     {
         ActiveText = text;
         ActiveBrush = color is { } c ? Swatches.Solid(c) : null;
+        AnimationRunning = text.StartsWith("Animation „", StringComparison.Ordinal);
     }
 
     private readonly PresetService _presets;
@@ -159,7 +148,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void RefreshRules()
     {
-        RefreshAutomation();
         TriggerRows.Clear();
         foreach (var r in _config.Current.TriggerRules) TriggerRows.Add(RuleDescriber.Describe(r, _scenes.Scenes));
         ScheduleRows.Clear();
@@ -294,8 +282,17 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var speed = Math.Clamp(AnimationSpeed <= 0 ? 1 : AnimationSpeed, 0.05, 50);
-            await _animations.StartAsync(flow with { Speed = flow.Speed * speed }, AllDevices());
-            SetActive($"Animation „{flow.Name}“");
+            var playing = flow with { Speed = flow.Speed * speed };
+            // Only one animation at a time: older animation layers are dropped, the lamp-side flow is replaced by the new one.
+            _layers.RemoveAll(l => l.Kind == LayerKind.Animation);
+            var layer = new LightLayer(LayerKind.Animation, flow.Name,
+                async () =>
+                {
+                    await _animations.StartAsync(playing, AllDevices());
+                    SetActive($"Animation „{flow.Name}“");
+                },
+                () => _animations.StopAsync(AllDevices()));
+            await PushLayerAsync(layer);
             StatusText = $"Animation '{flow.Name}' läuft (Tempo {speed:0.##}×).";
         }
         catch (Exception ex) { StatusText = $"Animation fehlgeschlagen: {ex.Message}"; }
@@ -306,10 +303,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         try
         {
-            await _animations.StopAsync(AllDevices());
+            if (TopLayer(LayerKind.Animation) is { } layer) await PopLayerAsync(layer);
+            else await _animations.StopAsync(AllDevices());
+            _layers.RemoveAll(l => l.Kind == LayerKind.Animation);
             await Task.WhenAll(Devices.Select(d => d.RefreshAsync()));
             StatusText = "Animation gestoppt.";
-            SetActive("Manuell");
+            if (_layers.Count == 0) SetActive("Manuell");
         }
         catch (Exception ex) { StatusText = $"Stoppen fehlgeschlagen: {ex.Message}"; }
     }
@@ -320,13 +319,13 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<DeviceViewModel> Devices { get; } = new();
     public ObservableCollection<GroupViewModel> Groups { get; } = new();
     public ObservableCollection<Scene> Scenes { get; } = new();
+    public bool HasScenes => Scenes.Count > 0;
 
     [ObservableProperty] private string _manualHost = "";
     [ObservableProperty] private string _statusText = "";
 
     public async Task InitializeAsync()
     {
-        RefreshAutomation();
         await ReloadAsync();
     }
 
@@ -359,6 +358,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         Scenes.Clear();
         foreach (var s in _scenes.Scenes) Scenes.Add(s);
+        OnPropertyChanged(nameof(HasScenes));
         RefreshRules();
 
         await Task.WhenAll(added.Select(d => d.RefreshAsync()).Concat(Groups.Select(g => g.RefreshAsync())));
@@ -396,6 +396,34 @@ public sealed partial class MainViewModel : ObservableObject
         await _registry.AddOrUpdateAsync(new DeviceInfo { Id = $"manual-{host}", Name = $"Yeelight {host}", Host = host });
         ManualHost = "";
         await ReloadAsync();
+    }
+
+    [RelayCommand]
+    private async Task DiscoverGoveeAsync()
+    {
+        var host = ManualHost.Trim();
+        System.Net.IPAddress? address = null;
+        if (host.Length > 0 && (!System.Net.IPAddress.TryParse(host, out address) ||
+                                address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork))
+        {
+            StatusText = "Für die Govee-Suche eine IPv4-Adresse eingeben oder das Feld leer lassen.";
+            return;
+        }
+        StatusText = "Govee-LAN-Suche läuft …";
+        try
+        {
+            var found = await _govee.DiscoverAsync(TimeSpan.FromSeconds(4), address);
+            foreach (var device in found)
+            {
+                var known = _registry.Devices.FirstOrDefault(x => x.Id == device.Id);
+                await _registry.AddOrUpdateAsync(known is null ? device : device with { Name = known.Name });
+            }
+            StatusText = found.Count == 0
+                ? "Keine Govee-LAN-Antwort. LAN-Steuerung, Netzwerk und Firewall prüfen."
+                : $"{found.Count} Govee-LAN-Gerät(e) gefunden; Funktionen geräteabhängig.";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { StatusText = $"Govee-LAN-Suche fehlgeschlagen: {ex.Message}"; }
     }
 
     [RelayCommand]

@@ -14,7 +14,6 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <TextBlock Text="Aktion" VerticalAlignment="Center" Margin="0,0,0,8" />
@@ -30,13 +29,10 @@
         <TextBlock x:Name="FlowLabel" Grid.Row="3" Text="Animation" VerticalAlignment="Center" Margin="0,0,0,8" />
         <ComboBox x:Name="FlowBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" DisplayMemberPath="Name" SelectedValuePath="Name" />
 
-        <TextBlock x:Name="ColorLabel" Grid.Row="4" Text="Farbe (#RRGGBB)" VerticalAlignment="Center" Margin="0,0,0,8" />
+        <TextBlock x:Name="ColorLabel" Grid.Row="4" Text="Licht" VerticalAlignment="Center" Margin="0,0,0,8" />
         <local:ColorEdit x:Name="ColorBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,8" />
 
-        <TextBlock x:Name="KelvinLabel" Grid.Row="5" Text="Kelvin (1700–6500)" VerticalAlignment="Center" Margin="0,0,0,8" />
-        <TextBox x:Name="KelvinBox" Grid.Row="5" Grid.Column="1" Padding="4" Margin="0,0,0,8" />
-
-        <TextBlock x:Name="ExtraLabel" Grid.Row="6" Text="Helligkeit % / Anzahl" VerticalAlignment="Center" />
-        <TextBox x:Name="ExtraBox" Grid.Row="6" Grid.Column="1" Padding="4" />
+        <TextBlock x:Name="ExtraLabel" Grid.Row="5" Text="Helligkeit % / Anzahl" VerticalAlignment="Center" />
+        <TextBox x:Name="ExtraBox" Grid.Row="5" Grid.Column="1" Padding="4" />
     </Grid>
 </UserControl>

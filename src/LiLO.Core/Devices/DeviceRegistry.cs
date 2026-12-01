@@ -117,6 +117,14 @@ public sealed class DeviceRegistry : IDeviceRegistry
         foreach (var d in stale) await d.DisposeAsync().ConfigureAwait(false);
     }
 
-    public static LightDeviceFactory DefaultFactory(YeelightConnectionOptions? options = null) =>
-        info => new YeelightDevice(info, new YeelightConnection(info.Host, info.Port, options));
+    public static LightDeviceFactory DefaultFactory(YeelightConnectionOptions? options = null, GoveeLanClient? govee = null)
+    {
+        govee ??= new GoveeLanClient();
+        return info => info.Manufacturer switch
+        {
+            "Yeelight" => new YeelightDevice(info, new YeelightConnection(info.Host, info.Port, options)),
+            "Govee" => new GoveeDevice(info, govee),
+            _ => throw new NotSupportedException($"Unbekannter Gerätehersteller: {info.Manufacturer}"),
+        };
+    }
 }

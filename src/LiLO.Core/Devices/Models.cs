@@ -71,6 +71,7 @@ public sealed record DeviceInfo
     public required string Name { get; init; }
     public required string Host { get; init; }
     public int Port { get; init; } = 55443;
+    public string Manufacturer { get; init; } = "Yeelight";
     public string Model { get; init; } = "unknown";
     public IReadOnlyList<string> SupportedMethods { get; init; } = Array.Empty<string>();
 

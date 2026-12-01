@@ -64,7 +64,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Farbe (Hex, RGB, Name)" Binding="{Binding Color, UpdateSourceTrigger=LostFocus}" Width="*" />
+                    <DataGridTextColumn Header="Licht" Binding="{Binding Description}" Width="*" IsReadOnly="True" />
                     <DataGridTemplateColumn Width="40" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>

@@ -8,36 +8,113 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <services:SwatchConverter x:Key="Swatch" />
         <services:SceneSwatchConverter x:Key="SceneSwatches" />
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,14,0,8" />
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
+        </Style>
     </Window.Resources>
-    <Grid Margin="16">
+    <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <WrapPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,190,0">
-        <Border Margin="0,0,8,12" Padding="10,4" CornerRadius="6"
-                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="Aktiv:" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                <Border Width="14" Height="14" CornerRadius="7" Margin="0,0,6,0" BorderBrush="#888" BorderThickness="1"
-                        Background="{Binding ActiveBrush}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding ActiveText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <Grid Grid.Row="0" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="LiLO" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </StackPanel>
-        </Border>
-        <Border Margin="0,0,8,12" Padding="10,4" CornerRadius="6" BorderThickness="1" BorderBrush="#E0A030"
-                Visibility="{Binding HasOverrides, Converter={StaticResource BoolToVis}}" ToolTip="{Binding OverrideDetails}">
-            <TextBlock Text="{Binding OverrideHint}" TextTrimming="CharacterEllipsis" MaxWidth="460" />
-        </Border>
-        </WrapPanel>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,12">
-            <Button Content="Alle an" Padding="12,4" Command="{Binding AllOnCommand}" />
-            <Button Content="Alle aus" Padding="12,4" Margin="8,0,0,0" Command="{Binding AllOffCommand}" />
-        </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="Alle an" Padding="12,4" Command="{Binding AllOnCommand}" />
+                <Button Content="Alle aus" Padding="12,4" Margin="8,0,0,0" Command="{Binding AllOffCommand}" />
+            </StackPanel>
+        </Grid>
 
-        <TabControl Grid.Row="1">
-            <TabItem Header="Lampen">
+        <DockPanel Grid.Row="1">
+            <ListBox x:Name="NavList" DockPanel.Dock="Left" Width="156" Margin="0,0,10,0" BorderThickness="0"
+                     Background="Transparent" SelectionChanged="NavList_SelectionChanged" DisplayMemberPath="Title" />
+        <TabControl x:Name="MainTabs" SelectionChanged="MainTabs_SelectionChanged">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <ContentPresenter ContentSource="SelectedContent" />
+                </ControlTemplate>
+            </TabControl.Template>
+
+            <TabItem x:Name="TabUebersicht" Header="Übersicht">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,4,12,12">
+                        <TextBlock Text="Aktiv" Style="{StaticResource SectionHeader}" Margin="0,0,0,6" />
+                        <Border Style="{StaticResource Card}" Padding="0,4">
+                            <ItemsControl ItemsSource="{Binding ActiveItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="14,6">
+                                            <Border DockPanel.Dock="Left" Width="8" Height="8" CornerRadius="4" VerticalAlignment="Center" Margin="0,0,10,0"
+                                                    Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Kind}" Width="100" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" FontWeight="SemiBold" MaxWidth="260" Margin="0,0,14,0" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                        <TextBlock Text="Nichts aktiv – alle Lampen werden manuell gesteuert."
+                                   Visibility="{Binding NothingActive, Converter={StaticResource BoolToVis}}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,6,0,0" />
+
+                        <TextBlock Text="Lampen" Style="{StaticResource SectionHeader}" />
+                        <ItemsControl ItemsSource="{Binding Devices}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Card}" Padding="10,8" Margin="0,0,8,8" MinWidth="200">
+                                        <DockPanel>
+                                            <ToggleButton DockPanel.Dock="Right" Content="Ein / Aus" IsChecked="{Binding IsOn}" Padding="10,4" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Visibility="{Binding HasScenes, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Szenen" Style="{StaticResource SectionHeader}" />
+                            <ItemsControl ItemsSource="{Binding Scenes}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding Name}" Padding="12,6" Margin="0,0,8,8"
+                                                Command="{Binding DataContext.ApplySceneCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="TabLampen" Header="Lampen">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <ItemsControl ItemsSource="{Binding Devices}" Margin="0,8,0,0">
                         <ItemsControl.ItemTemplate>
@@ -62,7 +139,7 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="Gruppen">
+            <TabItem x:Name="TabGruppen" Header="Gruppen">
                 <DockPanel Margin="0,8,0,0">
                     <Button DockPanel.Dock="Top" Content="Neue Gruppe …" HorizontalAlignment="Left" Padding="12,4" Margin="0,0,0,8"
                             Command="{Binding CreateGroupCommand}" />
@@ -94,7 +171,7 @@
                 </DockPanel>
             </TabItem>
 
-            <TabItem Header="Szenen">
+            <TabItem x:Name="TabSzenen" Header="Szenen">
                 <DockPanel Margin="0,8,0,0">
                     <Button DockPanel.Dock="Top" Content="Aktuellen Zustand als Szene speichern …" HorizontalAlignment="Left"
                             Padding="12,4" Margin="0,0,0,8" Command="{Binding SaveSceneCommand}" />
@@ -122,7 +199,7 @@
                 </DockPanel>
             </TabItem>
 
-            <TabItem Header="Profile">
+            <TabItem x:Name="TabProfile" Header="Profile">
                 <DockPanel Margin="0,8,0,0">
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Button Content="Neues Profil …" Padding="10,4" Margin="0,0,6,6" Command="{Binding NewProfileCommand}" />
@@ -150,11 +227,19 @@
                     </ListBox>
                 </DockPanel>
             </TabItem>
-            <TabItem Header="Animationen">
+            <TabItem x:Name="TabAnimationen" Header="Animationen">
                 <DockPanel Margin="0,8,0,0">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding AnimationRunning, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Animation stoppen" Padding="16,6" Command="{Binding StopAnimationCommand}" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Läuft" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding ActiveText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                         <Button Content="Neue Animation …" Padding="12,4" Margin="0,0,8,0" Command="{Binding NewAnimationCommand}" />
-                        <Button Content="Animation stoppen" Padding="12,4" Margin="0,0,16,0" Command="{Binding StopAnimationCommand}" />
                         <TextBlock Text="Tempo" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <Slider Width="180" Minimum="0.1" Maximum="5" Value="{Binding AnimationSpeedSlider}" VerticalAlignment="Center"
                                 ToolTip="Gilt beim Starten einer Animation. Für Werte außerhalb des Reglers einfach rechts eintippen." />
@@ -162,30 +247,38 @@
                                  Text="{Binding AnimationSpeed, StringFormat={}{0:0.##}, UpdateSourceTrigger=LostFocus}" />
                         <TextBlock Text="×" VerticalAlignment="Center" />
                     </StackPanel>
-                    <ListBox ItemsSource="{Binding Animations}" HorizontalContentAlignment="Stretch">
+                    <ListBox ItemsSource="{Binding Animations}" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <DockPanel Margin="2">
-                                    <Button DockPanel.Dock="Right" Content="Löschen" Padding="8,2" Margin="6,0,0,0"
-                                            Command="{Binding DataContext.DeleteAnimationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}" />
-                                    <Button DockPanel.Dock="Right" Content="Bearbeiten" Padding="8,2" Margin="6,0,0,0"
-                                            Command="{Binding DataContext.EditAnimationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}" />
-                                    <Button DockPanel.Dock="Right" Content="Starten" Padding="8,2"
-                                            Command="{Binding DataContext.StartAnimationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}" />
-                                    <Border DockPanel.Dock="Left" Width="60" Height="16" CornerRadius="4" Margin="0,0,10,0" BorderBrush="#888" BorderThickness="1"
-                                            Background="{Binding Converter={StaticResource Swatch}}" />
-                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                                </DockPanel>
+                                <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,8">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="Löschen" Padding="10,4" Margin="6,0,0,0"
+                                                Command="{Binding DataContext.DeleteAnimationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button DockPanel.Dock="Right" Content="Bearbeiten" Padding="10,4" Margin="6,0,0,0"
+                                                Command="{Binding DataContext.EditAnimationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button DockPanel.Dock="Right" Content="Starten" Padding="18,5" FontWeight="SemiBold" Margin="12,0,0,0"
+                                                Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="White" BorderThickness="0"
+                                                Command="{Binding DataContext.StartAnimationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" />
+                                        <Border DockPanel.Dock="Left" Width="120" Height="34" CornerRadius="6" Margin="0,0,14,0" BorderThickness="1"
+                                                BorderBrush="#55888888" Background="{Binding Converter={StaticResource Swatch}}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                                <Run Text="{Binding Steps.Count, Mode=OneWay}" /><Run Text=" Schritte · Wiederholungen: " /><Run Text="{Binding Repeat, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </DockPanel>
             </TabItem>
 
-            <TabItem Header="Trigger">
+            <TabItem x:Name="TabTrigger" Header="Trigger">
                 <DockPanel Margin="0,8,0,0">
                     <Button DockPanel.Dock="Top" Content="Neuer Trigger …" HorizontalAlignment="Left" Padding="12,4" Margin="0,0,0,8"
                             Command="{Binding NewTriggerCommand}" />
@@ -216,9 +309,22 @@
                     </ListBox>
                 </DockPanel>
             </TabItem>
-            <TabItem Header="Ambilight &amp; Musik">
+            <TabItem x:Name="TabSync" Header="Ambilight &amp; Musik">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,12,12,12" MaxWidth="640" HorizontalAlignment="Left">
+                    <Border Padding="12" CornerRadius="8" Background="{DynamicResource ControlFillColorSecondaryBrush}" Margin="0,0,0,12">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Left" Content="{Binding SyncToggleText}" Command="{Binding ToggleSyncCommand}"
+                                    Padding="22,8" FontSize="15" FontWeight="SemiBold" BorderThickness="0"
+                                    Background="{DynamicResource AccentFillColorDefaultBrush}" Foreground="White"
+                                    ToolTip="Ambilight bzw. Musik-Modus mit den aktuellen Einstellungen starten oder stoppen" />
+                            <TextBlock Text="{Binding SyncStatus}" VerticalAlignment="Center" Margin="14,0,0,0" FontWeight="SemiBold" />
+                        </DockPanel>
+                    </Border>
+                    <TextBlock Text="Während der Wiedergabe gesperrt: Modus, Lampe, Quelle, Monitor und Gerät wirken erst nach einem Neustart. Helligkeit, Sättigung, Glättung und Farben lassen sich jederzeit ändern."
+                               TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,12"
+                               Visibility="{Binding SyncRunning, Converter={StaticResource BoolToVis}}" />
+
                     <DockPanel Margin="0,0,0,10">
                         <Button DockPanel.Dock="Right" Content="Löschen" Padding="8,2" Margin="6,0,0,0" Command="{Binding DeleteSyncProfileCommand}" IsEnabled="{Binding SyncIdle}" />
                         <Button DockPanel.Dock="Right" Content="Duplizieren" Padding="8,2" Margin="6,0,0,0" Command="{Binding DuplicateSyncProfileCommand}" IsEnabled="{Binding SyncIdle}" />
@@ -268,14 +374,14 @@
                         <Slider Grid.Row="5" Grid.Column="1" Minimum="5" Maximum="30" Value="{Binding SyncFps}" IsSnapToTickEnabled="True" TickFrequency="1" IsEnabled="{Binding SyncIdle}" Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
                         <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding SyncFps}" HorizontalAlignment="Right" Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
 
-                        <TextBlock Grid.Row="6" Text="Glättung (Ambilight)" Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
-                        <Slider Grid.Row="6" Grid.Column="1" Minimum="0" Maximum="90" Value="{Binding SyncSmoothing}" IsEnabled="{Binding SyncCanAdjustSmoothing}" ToolTip="Im Gaming-Modus ist die Glättung fest auf einen niedrigen Wert eingestellt." Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding SyncSmoothing, StringFormat={}{0:0} %}" HorizontalAlignment="Right" Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Grid.Row="6" Text="Glättung (Ambilight)" Visibility="{Binding SyncShowSmoothing, Converter={StaticResource BoolToVis}}" />
+                        <Slider Grid.Row="6" Grid.Column="1" Minimum="0" Maximum="90" Value="{Binding SyncSmoothing}" Visibility="{Binding SyncShowSmoothing, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding SyncSmoothing, StringFormat={}{0:0} %}" HorizontalAlignment="Right" Visibility="{Binding SyncShowSmoothing, Converter={StaticResource BoolToVis}}" />
 
                     </Grid>
 
                     <StackPanel Margin="0,10,0,0">
-                        <StackPanel Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}">
+                        <StackPanel x:Name="SecAmbilight" Visibility="{Binding SyncIsAmbilight, Converter={StaticResource BoolToVis}}">
                             <DockPanel Margin="0,0,0,4">
                                 <Button DockPanel.Dock="Right" Content="Neu laden" Margin="8,0,0,0" Padding="10,3" Command="{Binding RefreshMonitorsCommand}" IsEnabled="{Binding SyncIdle}" />
                                 <TextBlock DockPanel.Dock="Left" Text="Monitor" Width="170" VerticalAlignment="Center" />
@@ -300,7 +406,7 @@
                             <CheckBox Content="Helligkeit dem Bild anpassen" IsChecked="{Binding SyncFollowBrightness}" Margin="0,8,0,4" />
                             <TextBlock Text="Aus: feste Helligkeit. Ein: Bildhelligkeit zwischen Mindest- und Maximalwert."
                                        TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
-                            <StackPanel IsEnabled="{Binding SyncFollowBrightness}">
+                            <StackPanel Visibility="{Binding SyncFollowBrightness, Converter={StaticResource BoolToVis}}">
                                 <DockPanel Margin="0,4">
                                     <TextBlock DockPanel.Dock="Left" Text="Bei dunklem Bild" Width="170" VerticalAlignment="Center" />
                                     <ComboBox ItemsSource="{Binding SyncDarkChoices}" DisplayMemberPath="Label" SelectedValuePath="Mode"
@@ -323,7 +429,7 @@
                                 <Slider Minimum="0" Maximum="200" Value="{Binding SyncSaturation}" Margin="0,6" />
                             </DockPanel>
                         </StackPanel>
-                        <StackPanel Visibility="{Binding SyncIsAudio, Converter={StaticResource BoolToVis}}">
+                        <StackPanel x:Name="SecAudio" Visibility="{Binding SyncIsAudio, Converter={StaticResource BoolToVis}}">
                             <DockPanel Margin="0,4" Visibility="{Binding SyncEndpointSelected, Converter={StaticResource BoolToVis}}">
                                 <Button DockPanel.Dock="Right" Content="Neu laden" Margin="8,0,0,0" Padding="10,3" Command="{Binding RefreshAudioDevicesCommand}" IsEnabled="{Binding SyncIdle}" />
                                 <TextBlock DockPanel.Dock="Left" Text="Audiogerät" Width="170" VerticalAlignment="Center" />
@@ -337,12 +443,22 @@
                             <TextBlock Text="{Binding SyncAudioSignalText}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4" />
                             <CheckBox Content="Lampenhelligkeit dem Audiopegel anpassen" IsChecked="{Binding SyncAudioFollowBrightness}" Margin="0,4"
                                       Visibility="{Binding SyncHasRegularAudioColors, Converter={StaticResource BoolToVis}}" />
+                            <CheckBox Content="Weißlicht statt RGB verwenden" IsChecked="{Binding SyncAudioUseWhite}" Margin="0,4" />
+                            <StackPanel Visibility="{Binding SyncAudioUseWhite, Converter={StaticResource BoolToVis}}">
+                                <DockPanel>
+                                    <TextBox DockPanel.Dock="Right" Text="{Binding SyncAudioWhiteKelvin, UpdateSourceTrigger=LostFocus}" Width="65" Padding="4" Margin="8,0,0,0" ToolTip="Kelvin (1700–6500)" />
+                                    <TextBlock DockPanel.Dock="Left" Text="Weißton" Width="170" VerticalAlignment="Center" />
+                                    <Slider Minimum="1700" Maximum="6500" Value="{Binding SyncAudioWhiteKelvin}" Margin="0,6" />
+                                </DockPanel>
+                                <TextBlock Text="Bei Weißlicht reagiert die Helligkeit auf Musik, wenn die Helligkeitsanpassung aktiviert ist; beim Beat-Ausschlag immer."
+                                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
                             <TextBlock Text="Die automatische Pegelanpassung verändert nicht die Wiedergabelautstärke."
                                        TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,6" />
                             <Expander Header="Erweiterte Audio-Einstellungen" Margin="0,4,0,8">
                                 <StackPanel>
                                     <CheckBox Content="Pegel automatisch anpassen" IsChecked="{Binding SyncAudioAutoGain}" Margin="0,6,0,4" />
-                                    <DockPanel>
+                                    <DockPanel Visibility="{Binding SyncShowManualGain, Converter={StaticResource BoolToVis}}">
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding SyncSensitivity, StringFormat={}{0:0.0}×}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
                                         <TextBlock DockPanel.Dock="Left" Text="Verstärkung" Width="170" VerticalAlignment="Center" />
                                         <Slider Minimum="0.1" Maximum="20" Value="{Binding SyncSensitivity}" Margin="0,6" />
@@ -351,7 +467,7 @@
                                     <DockPanel>
                                         <DockPanel.Style>
                                             <Style TargetType="DockPanel">
-                                                <Style.Triggers><DataTrigger Binding="{Binding SyncAudioAutomaticNoiseGate}" Value="True"><Setter Property="IsEnabled" Value="False" /></DataTrigger></Style.Triggers>
+                                                <Style.Triggers><DataTrigger Binding="{Binding SyncAudioAutomaticNoiseGate}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
                                             </Style>
                                         </DockPanel.Style>
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding SyncAudioNoiseGate, StringFormat={}{0:0.00} %}" Width="60" TextAlignment="Right" VerticalAlignment="Center" />
@@ -370,36 +486,51 @@
                                     <TextBlock DockPanel.Dock="Left" Text="Helligkeit ohne Beat" Width="170" VerticalAlignment="Center" />
                                     <Slider Minimum="1" Maximum="{Binding SyncBrightness}" Value="{Binding SyncBeatRestBrightness}" Margin="0,6" />
                                 </DockPanel>
+                                <StackPanel Visibility="{Binding SyncShowPulseColors, Converter={StaticResource BoolToVis}}">
                                 <CheckBox Content="Farbe bei jedem Beat wechseln" IsChecked="{Binding SyncBeatCycleColors}" Margin="0,4,0,6" />
                                 <ItemsControl ItemsSource="{Binding SyncColors}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <DockPanel Margin="0,3">
-                                                <Button DockPanel.Dock="Right" Content="✕" Width="28" Margin="6,0,0,0" ToolTip="Farbe entfernen"
+                                                <Button DockPanel.Dock="Right" Content="−" Width="28" Margin="6,0,0,0" ToolTip="Farbe entfernen"
                                                         Command="{Binding DataContext.RemoveSyncColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" Width="170" VerticalAlignment="Center" />
-                                                <views:ColorEdit Value="{Binding Value, Mode=TwoWay}" />
+                                                <views:ColorEdit Selection="{Binding Selection, Mode=TwoWay}" />
                                             </DockPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                                 <Button Content="+ Farbe hinzufügen" HorizontalAlignment="Left" Padding="10,3" Margin="0,4"
-                                        Command="{Binding AddSyncColorCommand}" IsEnabled="{Binding SyncCanAddColor}" />                                <TextBlock Text="Ohne erkannten Beat bleibt die Lampe gedimmt. Ist „Farbe bei jedem Beat wechseln“ aus, zählt nur die erste Farbe. Alle Werte lassen sich während der Wiedergabe ändern."
+                                        Command="{Binding AddSyncColorCommand}" IsEnabled="{Binding SyncCanAddColor}" />
+                                <TextBlock Text="Ohne erkannten Beat bleibt die Lampe gedimmt. Ist „Farbe bei jedem Beat wechseln“ aus, zählt nur die erste Farbe. Alle Werte lassen sich während der Wiedergabe ändern."
                                            TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,6" />
+                                </StackPanel>
                             </StackPanel>
-                            <StackPanel Visibility="{Binding SyncHasRegularAudioColors, Converter={StaticResource BoolToVis}}">
-                            <CheckBox Content="Eigene Farben für diesen Musik-Modus" IsChecked="{Binding SyncCustomColors}" IsEnabled="{Binding SyncIdle}" Margin="0,4,0,6" />
-                            <StackPanel IsEnabled="{Binding SyncCustomColors}">
+                            <StackPanel Visibility="{Binding SyncShowBeatColors, Converter={StaticResource BoolToVis}}">
+                                <CheckBox Content="Ausgangs- und Zielfarbe für Beats verwenden" IsChecked="{Binding SyncBeatColorTransition}" Margin="0,4" />
+                                <StackPanel Visibility="{Binding SyncBeatColorTransition, Converter={StaticResource BoolToVis}}">
+                                    <DockPanel Margin="0,3">
+                                        <TextBlock DockPanel.Dock="Left" Text="Ausgangsfarbe" Width="170" VerticalAlignment="Center" />
+                                        <views:ColorEdit Selection="{Binding SyncBeatStartSelection, Mode=TwoWay}" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,3">
+                                        <TextBlock DockPanel.Dock="Left" Text="Zielfarbe bei Beat" Width="170" VerticalAlignment="Center" />
+                                        <views:ColorEdit Selection="{Binding SyncBeatTargetSelection, Mode=TwoWay}" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding SyncShowAudioPalette, Converter={StaticResource BoolToVis}}">
+                            <CheckBox Content="Eigene Farben für diesen Musik-Modus" IsChecked="{Binding SyncCustomColors}" Margin="0,4,0,6" />
+                            <StackPanel Visibility="{Binding SyncCustomColors, Converter={StaticResource BoolToVis}}">
                                 <ItemsControl ItemsSource="{Binding SyncColors}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <DockPanel Margin="0,3">
-                                                <Button DockPanel.Dock="Right" Content="✕" Width="28" Margin="6,0,0,0" ToolTip="Farbe entfernen"
+                                                <Button DockPanel.Dock="Right" Content="−" Width="28" Margin="6,0,0,0" ToolTip="Farbe entfernen"
                                                         Visibility="{Binding DataContext.SyncCanEditColorCount, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
-                                                        IsEnabled="{Binding DataContext.SyncIdle, RelativeSource={RelativeSource AncestorType=Window}}"
                                                         Command="{Binding DataContext.RemoveSyncColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" Width="170" VerticalAlignment="Center" />
-                                                <views:ColorEdit Value="{Binding Value, Mode=TwoWay}" IsEnabled="{Binding DataContext.SyncIdle, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                                <views:ColorEdit Selection="{Binding Selection, Mode=TwoWay}" />
                                             </DockPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -413,18 +544,15 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                        <Button Content="Starten" Padding="18,5" Margin="0,0,8,0" Command="{Binding StartSyncCommand}" IsEnabled="{Binding SyncIdle}" />
-                        <Button Content="Stoppen" Padding="18,5" Margin="0,0,8,0" Command="{Binding StopSyncCommand}" IsEnabled="{Binding SyncRunning}" />
                         <Button Content="Standardwerte" Padding="12,5" Margin="0,0,16,0" Command="{Binding ResetSyncSettingsCommand}"
                                 ToolTip="Setzt alle Ambilight-/Musik-Einstellungen zurück. Profile bleiben erhalten." />
-                        <TextBlock Text="{Binding SyncStatus}" VerticalAlignment="Center" FontWeight="SemiBold" />
                     </StackPanel>
                     <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                Text="Nutzt den Yeelight-Music-Mode (ohne Befehlslimit). Beim ersten Start fragt die Windows-Firewall evtl. nach Netzwerkzugriff – bitte für das private Netz erlauben, damit die Lampe zurückverbinden kann. Beim Stoppen wird der vorherige Lampenzustand wiederhergestellt. Spiele im exklusiven Vollbild können schwarz erscheinen; dann den Fenster- oder randlosen Modus nutzen." />
                 </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="Live-Anzeige">
+            <TabItem x:Name="TabLive" Header="Live-Anzeige">
                 <DockPanel Margin="0,8,0,0">
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Button Content="Neue Live-Anzeige …" HorizontalAlignment="Left" Padding="12,4" Command="{Binding NewGaugeCommand}" />
@@ -457,7 +585,7 @@
                     </ListBox>
                 </DockPanel>
             </TabItem>
-            <TabItem Header="Zeitpläne">
+            <TabItem x:Name="TabZeitplaene" Header="Zeitpläne">
                 <DockPanel Margin="0,8,0,0">
                     <Button DockPanel.Dock="Top" Content="Neuer Zeitplan …" HorizontalAlignment="Left" Padding="12,4" Margin="0,0,0,8"
                             Command="{Binding NewScheduleCommand}" />
@@ -488,16 +616,27 @@
                     </ListBox>
                 </DockPanel>
             </TabItem>
-            <TabItem Header="Einstellungen">
+            <TabItem x:Name="TabEinstellungen" Header="Einstellungen">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,12,12,12" MaxWidth="680" HorizontalAlignment="Left">
+                        <TextBlock Text="Layout" FontSize="16" FontWeight="SemiBold" />
+                        <CheckBox Content="Verschiebemodus: Reiter und Bereiche direkt im Fenster ziehen" IsChecked="{Binding LayoutEditMode}" Margin="0,8,0,4" />
+                        <TextBlock Text="Ein: Reiter links und Bereiche direkt am Ort ziehen. Aus: normale Bedienung. Die Anordnung bleibt in beiden Fällen erhalten."
+                                   TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8" />
+                        <Button Content="Standard-Anordnung wiederherstellen" Padding="12,4" HorizontalAlignment="Left" Command="{Binding ResetLayoutCommand}" />
+
                         <TextBlock Text="Geräte" FontSize="16" FontWeight="SemiBold" />
                         <DockPanel Margin="0,8,0,8">
-                            <Button DockPanel.Dock="Right" Content="Geräte suchen" Padding="12,4" Margin="8,0,0,0" Command="{Binding DiscoverCommand}" />
-                            <Button DockPanel.Dock="Right" Content="Hinzufügen" Padding="12,4" Margin="8,0,0,0" Command="{Binding AddManualCommand}" />
+                            <Button DockPanel.Dock="Right" Content="Yeelight suchen" Padding="12,4" Margin="8,0,0,0" Command="{Binding DiscoverCommand}" />
+                            <Button DockPanel.Dock="Right" Content="Govee suchen" Padding="12,4" Margin="8,0,0,0" Command="{Binding DiscoverGoveeCommand}" ToolTip="Leeres Feld: Netzsuche; mit IPv4-Adresse: gezielte Suche" />
+                            <Button DockPanel.Dock="Right" Content="Windows-Lampen suchen" Padding="12,4" Margin="8,0,0,0"
+                                    Command="{Binding DiscoverWindowsLightsCommand}" ToolTip="Findet kompatible Windows Dynamic Lighting HID-LampArrays" />
+                            <Button DockPanel.Dock="Right" Content="Yeelight hinzufügen" Padding="12,4" Margin="8,0,0,0" Command="{Binding AddManualCommand}" />
                             <TextBox Text="{Binding ManualHost, UpdateSourceTrigger=PropertyChanged}" Padding="4"
                                      ToolTip="IP-Adresse der Lampe, z. B. 192.168.178.22" />
                         </DockPanel>
+                        <TextBlock Text="Windows Dynamic Lighting unterstützt HID-LampArray-Geräte. LiLO steuert sie derzeit im Vordergrund; Hintergrundsteuerung erfordert eine MSIX-App-Identität."
+                                   TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8" />
                         <ItemsControl ItemsSource="{Binding Devices}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -505,6 +644,7 @@
                                         <Button DockPanel.Dock="Right" Content="Entfernen" Padding="8,2" Margin="6,0,0,0"
                                                 Command="{Binding DataContext.RemoveDeviceCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                         <Button DockPanel.Dock="Right" Content="IP ändern" Padding="8,2" Margin="6,0,0,0"
+                                                Visibility="{Binding CanChangeAddress, Converter={StaticResource BoolToVis}}"
                                                 Command="{Binding DataContext.ChangeDeviceAddressCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                         <Button DockPanel.Dock="Right" Content="Umbenennen" Padding="8,2"
                                                 Command="{Binding DataContext.RenameDeviceCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
@@ -513,6 +653,17 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <TextBlock Text="Standort für Sonne und Mond" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,6" />
+                        <TextBlock Text="Koordinaten in Dezimalgrad; südliche Breite und westliche Länge negativ. Die Berechnung erfolgt lokal." TextWrapping="Wrap" />
+                        <WrapPanel Margin="0,8,0,0">
+                            <TextBlock Text="Breite" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Width="100" Padding="4" Text="{Binding Latitude, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="Länge" VerticalAlignment="Center" Margin="12,0,6,0" />
+                            <TextBox Width="100" Padding="4" Text="{Binding Longitude, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button Content="Standort speichern" Padding="10,4" Margin="12,0,0,0" Command="{Binding SaveLocationCommand}" />
+                        </WrapPanel>
+                        <TextBlock Text="Beide Felder leeren und speichern deaktiviert die Himmelszeit-Trigger." TextWrapping="Wrap" Margin="0,4,0,0" />
 
                         <TextBlock Text="Darstellung &amp; Verhalten" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,6" />
                         <StackPanel Orientation="Horizontal">
@@ -536,7 +687,7 @@
                         <TextBlock Margin="0,8,0,0" Text="{Binding SettingsStatus}" TextWrapping="Wrap" FontWeight="SemiBold" />
                     </StackPanel>
                 </ScrollViewer>
-            </TabItem>            <TabItem Header="Info">
+            </TabItem>            <TabItem x:Name="TabInfo" Header="Info">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{x:Static services:AboutInfo.Instance}">
                     <StackPanel Margin="0,12,12,12" MaxWidth="680" HorizontalAlignment="Left">
                         <StackPanel Orientation="Horizontal">
@@ -585,8 +736,8 @@
                 </ScrollViewer>
             </TabItem>
         </TabControl>
+        </DockPanel>
 
-        <TextBlock Grid.Row="2" Text="{Binding StatusText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,8,0,0" />
     </Grid>
 </Window>
 

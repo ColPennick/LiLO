@@ -18,7 +18,9 @@ public sealed class DeviceViewModel : LightControlViewModel, IDisposable
     public ILightDevice Device { get; }
     public string Id => Device.Info.Id;
     public string Name => Device.Info.Name;
-    public string Host => Device.Info.Host;
+    public string Host => Device.Info.Manufacturer == "Windows Dynamic Lighting" ? Device.Info.Manufacturer : Device.Info.Host;
+    public bool CanChangeAddress => Device.Info.Manufacturer != "Windows Dynamic Lighting";
+    protected override string CommandSuccessStatus => Device is GoveeDevice ? "Gesendet (unbestätigt)" : "Online";
 
     public async Task RefreshAsync()
     {

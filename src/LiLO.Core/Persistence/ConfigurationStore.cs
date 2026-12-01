@@ -27,6 +27,8 @@ public sealed record AppConfiguration
 
 public sealed record AppSettings
 {
+    public double? Latitude { get; init; }
+    public double? Longitude { get; init; }
     /// <summary>System, Light or Dark.</summary>
     public string Theme { get; init; } = "System";
 
@@ -34,7 +36,13 @@ public sealed record AppSettings
     public bool CloseToTray { get; init; } = true;
 
     public LiLO.Core.Sync.SyncSettings Sync { get; init; } = new();
+
+    /// <summary>Order, visibility, custom names and separators chosen in layout mode, keyed by element name.</summary>
+    public List<LayoutItem> Layout { get; init; } = new();
 }
+
+/// <summary>One tab or section entry of the user layout. Null title keeps the default name.</summary>
+public sealed record LayoutItem(string Key, string? Title = null, bool Visible = true, bool SeparatorBefore = false);
 
 public interface IConfigurationStore
 {

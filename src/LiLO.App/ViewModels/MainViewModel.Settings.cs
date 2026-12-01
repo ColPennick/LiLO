@@ -1,5 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -19,13 +20,44 @@ public sealed partial class MainViewModel
     [ObservableProperty] private LightPreset? _selectedProfile;
     [ObservableProperty] private string _settingsStatus = "";
     [ObservableProperty] private bool _closeToTray = true;
+    [ObservableProperty] private string _latitude = "";
+    [ObservableProperty] private string _longitude = "";
 
     public string ConfigFolder => Path.GetDirectoryName(ErrorLog.Path)!;
 
     partial void OnCloseToTrayChanged(bool value) =>
         _ = _config.UpdateAsync(c => c.Settings = c.Settings with { CloseToTray = value });
 
-    private void InitSettings() => CloseToTray = _config.Current.Settings.CloseToTray;
+    private void InitSettings()
+    {
+        var settings = _config.Current.Settings;
+        LoadLayoutRows(settings.Layout);
+        CloseToTray = settings.CloseToTray;
+        Latitude = settings.Latitude?.ToString(CultureInfo.CurrentCulture) ?? "";
+        Longitude = settings.Longitude?.ToString(CultureInfo.CurrentCulture) ?? "";
+    }
+
+    [RelayCommand]
+    private async Task SaveLocationAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Latitude) && string.IsNullOrWhiteSpace(Longitude))
+        {
+            await _config.UpdateAsync(c => c.Settings = c.Settings with { Latitude = null, Longitude = null });
+            SettingsStatus = "Standort entfernt; Sonne- und Mond-Trigger sind inaktiv.";
+            return;
+        }
+        static bool Parse(string text, out double value) =>
+            double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value) ||
+            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        if (!Parse(Latitude, out var lat) || !double.IsFinite(lat) || lat is < -90 or > 90 ||
+            !Parse(Longitude, out var lon) || !double.IsFinite(lon) || lon is < -180 or > 180)
+        {
+            SettingsStatus = "Ungültiger Standort: Breitengrad −90 bis 90, Längengrad −180 bis 180.";
+            return;
+        }
+        await _config.UpdateAsync(c => c.Settings = c.Settings with { Latitude = lat, Longitude = lon });
+        SettingsStatus = "Standort gespeichert.";
+    }
 
     // --- Profiles -------------------------------------------------------------------------------
 
@@ -141,6 +173,8 @@ public sealed partial class MainViewModel
             Theme = s.Theme;
             ThemeService.Apply(s.Theme);
             CloseToTray = s.CloseToTray;
+            Latitude = s.Latitude?.ToString(CultureInfo.CurrentCulture) ?? "";
+            Longitude = s.Longitude?.ToString(CultureInfo.CurrentCulture) ?? "";
             ApplySyncSettings(s.Sync);
             LoadSyncProfiles();
             await ReloadAsync();
@@ -212,5 +246,28 @@ public sealed partial class MainViewModel
         if (string.IsNullOrEmpty(host)) return;
         await _registry.AddOrUpdateAsync(vm.Device.Info with { Host = host });
         await ReloadAsync();
+    }
+
+    [RelayCommand]
+    private async Task DiscoverWindowsLightsAsync()
+    {
+        SettingsStatus = "Suche nach Windows-Dynamic-Lighting-Geräten …";
+        try
+        {
+            var found = await _lampArrays.DiscoverAsync();
+            foreach (var device in found)
+            {
+                var known = _registry.Devices.FirstOrDefault(d => d.Id == device.Id);
+                await _registry.AddOrUpdateAsync(known is null ? device : device with { Name = known.Name });
+            }
+            await ReloadAsync();
+            SettingsStatus = found.Count == 0
+                ? "Keine kompatiblen HID-LampArray-Geräte gefunden."
+                : $"{found.Count} Windows-Dynamic-Lighting-Gerät(e) hinzugefügt. Steuerung funktioniert, solange LiLO im Vordergrund ist.";
+        }
+        catch (Exception ex)
+        {
+            SettingsStatus = $"Windows-Dynamic-Lighting-Suche fehlgeschlagen: {ex.Message}";
+        }
     }
 }

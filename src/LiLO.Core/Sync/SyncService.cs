@@ -57,6 +57,13 @@ public sealed record SyncSettings
     public int BeatRestBrightness { get; init; } = 1;
     public bool BeatCycleColors { get; init; }
     public ColorTrio BeatPulseColors { get; init; } = ColorTrio.BeatDefault;
+    public bool AudioUseWhite { get; init; }
+    public int AudioWhiteKelvin { get; init; } = 2700;
+    public bool BeatColorTransition { get; init; }
+    public RgbColor BeatStartColor { get; init; } = new(0, 0, 0);
+    public RgbColor BeatTargetColor { get; init; } = new(255, 0, 90);
+    public LightState? BeatStartSelection { get; init; }
+    public LightState? BeatTargetSelection { get; init; }
 
     /// <summary>Ambilight saturation factor (1 = unchanged).</summary>
     public double Saturation { get; init; } = 1.0;
@@ -213,11 +220,18 @@ public sealed class SyncService
                         BeatRestBrightness = live.BeatRestBrightness,
                         BeatCycleColors = live.BeatCycleColors,
                         BeatColors = live.BeatPulseColors,
-                        Colors = !s.CustomColors ? null : s.AudioMode switch
+                        UseWhite = live.AudioUseWhite,
+                        WhiteKelvin = live.AudioWhiteKelvin,
+                        BeatColorTransition = live.BeatColorTransition,
+                        BeatStartColor = live.BeatStartColor,
+                        BeatTargetColor = live.BeatTargetColor,
+                        BeatStartSelection = live.BeatStartSelection,
+                        BeatTargetSelection = live.BeatTargetSelection,
+                        Colors = !live.CustomColors ? null : s.AudioMode switch
                         {
-                            AudioVisualMode.Level => s.LevelColors,
-                            AudioVisualMode.Beat => s.BeatColors,
-                            _ => s.SpectrumColors,
+                            AudioVisualMode.Level => live.LevelColors,
+                            AudioVisualMode.Beat => live.BeatColors,
+                            _ => live.SpectrumColors,
                         },
                     };
                 }

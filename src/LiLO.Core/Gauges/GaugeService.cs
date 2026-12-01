@@ -6,7 +6,10 @@ using LiLO.Core.Scenes;
 
 namespace LiLO.Core.Gauges;
 
-public sealed record ColorStop(double Position, RgbColor Color);
+public sealed record ColorStop(double Position, RgbColor Color)
+{
+    public LightState? Selection { get; init; }
+}
 
 /// <summary>Maps a system metric continuously onto a color gradient shown on the lamp.</summary>
 public sealed record GaugeRule
@@ -54,7 +57,25 @@ public static class GaugeMath
             byte L(byte x, byte y) => (byte)Math.Round(x + (y - x) * f);
             return new RgbColor(L(a.Color.R, b.Color.R), L(a.Color.G, b.Color.G), L(a.Color.B, b.Color.B));
         }
+
         return s[^1].Color;
+    }
+
+    public static LightState EvaluateSelection(IReadOnlyList<ColorStop> stops, double t)
+    {
+        if (stops.Count == 0) return LightSelection.Rgb(new RgbColor(255, 255, 255));
+        var sorted = stops.OrderBy(s => s.Position).ToList();
+        static LightState Selection(ColorStop s) => s.Selection ?? LightSelection.Rgb(s.Color);
+        if (t <= sorted[0].Position) return Selection(sorted[0]);
+        for (var i = 1; i < sorted.Count; i++)
+        {
+            if (t > sorted[i].Position) continue;
+            var a = sorted[i - 1];
+            var b = sorted[i];
+            var f = b.Position == a.Position ? 1 : (t - a.Position) / (b.Position - a.Position);
+            return LightSelection.Interpolate(Selection(a), Selection(b), f);
+        }
+        return Selection(sorted[^1]);
     }
 }
 
@@ -100,13 +121,49 @@ public sealed class GaugeService
                 active.Rule = rule;
 
                 var now = Environment.TickCount64;
-                var interval = Math.Max(2, rule.IntervalSeconds);
+                var extended = rule.Stops.Any(s => s.Selection is { } choice
+                    && (choice.Power == false || choice.ColorTemperature is not null || (choice.Brightness ?? 100) != 100));
+                var interval = Math.Max(extended ? 3 : 2, rule.IntervalSeconds);
                 if (now - active.LastSent < interval * 1000L - 200) continue;
 
                 var value = _sampler.Read(rule.Metric);
                 Sampled?.Invoke(rule.Id, value);
                 if (value is null) continue;
 
+                if (extended)
+                {
+                    var selection = GaugeMath.EvaluateSelection(rule.Stops, GaugeMath.Normalize(value.Value, rule.Min, rule.Max));
+                    if (selection.Power != false)
+                        selection = selection with { Brightness = Math.Clamp((int)Math.Round((selection.Brightness ?? 100) * Math.Clamp(rule.Brightness, 1, 100) / 100.0), 1, 100) };
+                    if (selection == active.LastSelection) continue;
+                    var previous = active.LastSelection;
+                    active.LastSent = now;
+                    active.LastSelection = selection;
+                    active.LastColor = null;
+                    await SendAsync(active, async d =>
+                    {
+                        if (selection.Power == false)
+                        {
+                            if (previous?.Power != false) await d.SetPowerAsync(false, null, ct).ConfigureAwait(false);
+                            return;
+                        }
+                        if (previous?.Power == false) await d.SetPowerAsync(true, null, ct).ConfigureAwait(false);
+                        if (selection.ColorTemperature is { } kelvin && (previous?.ColorTemperature != kelvin || previous?.Power == false))
+                            await d.SetColorTemperatureAsync(kelvin, TimeSpan.FromSeconds(interval), ct).ConfigureAwait(false);
+                        else if (selection.Rgb is { } rgb && (previous?.Rgb != rgb || previous?.Power == false))
+                            await d.SetRgbAsync(rgb, TimeSpan.FromSeconds(interval), ct).ConfigureAwait(false);
+                        if (previous?.Brightness != selection.Brightness || previous?.Power == false)
+                            await d.SetBrightnessAsync(selection.Brightness ?? 100, TimeSpan.FromSeconds(interval), ct).ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+                    continue;
+                }
+                if (active.LastSelection is { } previousSelection)
+                    await SendAsync(active, async d =>
+                    {
+                        if (previousSelection.Power == false) await d.SetPowerAsync(true, null, ct).ConfigureAwait(false);
+                        if (previousSelection.Brightness != rule.Brightness) await d.SetBrightnessAsync(Math.Clamp(rule.Brightness, 1, 100), null, ct).ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+                active.LastSelection = null;
                 var color = rule.ColorFor(value.Value);
                 if (active.LastColor is { } last && Distance(last, color) < 4) continue;
                 active.LastSent = now;
@@ -172,5 +229,6 @@ public sealed class GaugeService
         public Dictionary<ILightDevice, LightState> Saved { get; }
         public long LastSent { get; set; }
         public RgbColor? LastColor { get; set; }
+        public LightState? LastSelection { get; set; }
     }
 }

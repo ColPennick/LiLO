@@ -9,6 +9,7 @@ using LiLO.Core.Scheduling;
 using LiLO.Core.Effects;
 using LiLO.Core.Triggers;
 using LiLO.Core.Ambilight;
+using LiLO.Core.Persistence;
 using LiLO.Core.Audio;
 
 namespace LiLO.Core.Tests;
@@ -272,6 +273,27 @@ public class SceneAndFlowTests
         };
         Assert.Equal("1000,1,16711680,100,50,2,2700,-1,500,7,0,0", flow.ToExpression());
         Assert.Equal(6, flow.TotalCount);
+    }
+
+    [Fact]
+    public async Task EditedAnimationIsPersistedAndReloaded()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lilo-{Guid.NewGuid():N}.json");
+        try
+        {
+            var first = new ConfigurationContext(new JsonConfigurationStore(path));
+            await first.LoadAsync();
+            var service = new AnimationService(first);
+            var flow = new ColorFlow { Name = "Mein", Steps = [FlowStep.Color(500, new RgbColor(255, 0, 0), 100)] };
+            await service.SaveAsync(flow);
+            await service.SaveAsync(flow with { Steps = [FlowStep.Color(900, new RgbColor(0, 0, 255), 100)] });
+
+            var reloaded = new ConfigurationContext(new JsonConfigurationStore(path));
+            await reloaded.LoadAsync();
+            var saved = Assert.Single(reloaded.Current.Flows);
+            Assert.Equal(900, Assert.Single(saved.Steps).DurationMs);
+        }
+        finally { File.Delete(path); }
     }
 
     [Fact]

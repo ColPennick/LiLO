@@ -5,6 +5,7 @@ using LiLO.App.Services;
 using LiLO.Core.Audio;
 using LiLO.Core.Devices;
 using LiLO.Core.Presets;
+using LiLO.Core.Protocol;
 using LiLO.Core.Sync;
 
 namespace LiLO.App.ViewModels;
@@ -19,7 +20,7 @@ public sealed record AudioResponseChoice(AudioResponse Mode, string Label);
 
 public sealed partial class ColorSlot : ObservableObject
 {
-    [ObservableProperty] private RgbColor _value;
+    [ObservableProperty] private LightState _selection = LightSelection.Rgb(new RgbColor(255, 255, 255));
     [ObservableProperty] private string _label = "";
 }
 
@@ -57,6 +58,11 @@ public sealed partial class MainViewModel
     [ObservableProperty] private AudioResponse _syncAudioResponse = AudioResponse.Balanced;
     [ObservableProperty] private bool _syncBeatCycleColors;
     [ObservableProperty] private double _syncBeatRestBrightness = 1;
+    [ObservableProperty] private bool _syncAudioUseWhite;
+    [ObservableProperty] private double _syncAudioWhiteKelvin = 2700;
+    [ObservableProperty] private bool _syncBeatColorTransition;
+    [ObservableProperty] private LightState _syncBeatStartSelection = LightSelection.Rgb(new(0, 0, 0));
+    [ObservableProperty] private LightState _syncBeatTargetSelection = LightSelection.Rgb(new(255, 0, 90));
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncBrightnessLabel))] private bool _syncAudioFollowBrightness;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncAudioSignalText))] private double _syncAudioLevel;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncAudioSignalText))] private bool _syncAudioSignalDetected;
@@ -142,6 +148,7 @@ public sealed partial class MainViewModel
 
     public bool SyncIsCustomArea => SyncMode == "amb-custom";
     public bool SyncCanAdjustSmoothing => SyncMode != "amb-gaming";
+    public bool SyncShowSmoothing => SyncIsAmbilight && SyncCanAdjustSmoothing;
     public string SyncRectText => $"X {SyncRect.X:P0}, Y {SyncRect.Y:P0}, Breite {SyncRect.Width:P0}, Höhe {SyncRect.Height:P0}";
 
     [RelayCommand]
@@ -169,7 +176,16 @@ public sealed partial class MainViewModel
     [ObservableProperty] private double _syncSensitivity = 1;
     [ObservableProperty] private int _syncBrightness = 100;
     [ObservableProperty] private string _syncStatus = "Gestoppt";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncIdle))] [NotifyPropertyChangedFor(nameof(SyncAudioSignalText))] private bool _syncRunning;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SyncIdle))] [NotifyPropertyChangedFor(nameof(SyncToggleText))] [NotifyPropertyChangedFor(nameof(SyncAudioSignalText))] private bool _syncRunning;
+
+    public string SyncToggleText => SyncRunning ? "Stoppen" : "Starten";
+
+    [RelayCommand]
+    private async Task ToggleSyncAsync()
+    {
+        if (SyncRunning) await StopSyncAsync();
+        else await StartSyncAsync();
+    }
 
     public bool SyncIdle => !SyncRunning;
 
@@ -183,11 +199,18 @@ public sealed partial class MainViewModel
 
     public bool SyncIsAudio => SyncMode.StartsWith("audio");
     public bool SyncIsBeatPulse => SyncMode == "audio-pulse";
+    public bool SyncIsBeat => SyncMode is "audio-beat" or "audio-pulse";
+    public bool SyncCanUseBeatColors => !SyncAudioUseWhite;
+    public bool SyncCanUsePalette => !SyncAudioUseWhite && !(SyncIsBeat && SyncBeatColorTransition);
     public bool SyncHasRegularAudioColors => SyncIsAudio && !SyncIsBeatPulse;
+    public bool SyncShowAudioPalette => SyncHasRegularAudioColors && !SyncAudioUseWhite && !(SyncIsBeat && SyncBeatColorTransition);
+    public bool SyncShowPulseColors => SyncIsBeatPulse && !SyncAudioUseWhite && !SyncBeatColorTransition;
+    public bool SyncShowBeatColors => SyncIsBeat && !SyncAudioUseWhite;
     public bool SyncIsAmbilight => !SyncIsAudio;
     public string SyncBrightnessLabel => SyncIsBeatPulse ? "Impulshelligkeit" : (SyncIsAmbilight ? SyncFollowBrightness : SyncAudioFollowBrightness) ? "Maximale Helligkeit" : "Feste Helligkeit";
+    public bool SyncShowManualGain => !SyncAudioAutoGain;
     public bool SyncCanEditColorCount => SyncMode != "audio-spectrum";
-    public bool SyncCanAddColor => SyncCanEditColorCount && SyncColors.Count < ColorTrio.MaxColors;
+    public bool SyncCanAddColor => SyncCanUsePalette && SyncCanEditColorCount && SyncColors.Count < ColorTrio.MaxColors;
 
     private string ColorLabel(int index, int count) => SyncMode switch
     {
@@ -203,7 +226,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(SyncCanAddColor));
     }
 
-    private void FillColors(IReadOnlyList<RgbColor> colors)
+    private void FillColors(IReadOnlyList<LightState> colors)
     {
         _fillingColors = true;
         try
@@ -212,7 +235,7 @@ public sealed partial class MainViewModel
             SyncColors.Clear();
             foreach (var c in colors)
             {
-                var slot = new ColorSlot { Value = c };
+                var slot = new ColorSlot { Selection = c };
                 slot.PropertyChanged += OnColorSlotChanged;
                 SyncColors.Add(slot);
             }
@@ -223,7 +246,7 @@ public sealed partial class MainViewModel
 
     private void OnColorSlotChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ColorSlot.Value)) PushLiveSettings();
+        if (e.PropertyName == nameof(ColorSlot.Selection)) PushLiveSettings();
     }
 
     private void PushLiveSettings()
@@ -235,8 +258,9 @@ public sealed partial class MainViewModel
     private void AddSyncColor()
     {
         if (!SyncCanAddColor) return;
-        var last = SyncColors.LastOrDefault()?.Value ?? new RgbColor(255, 255, 255);
-        var slot = new ColorSlot { Value = RgbColor.FromHsv((last.ToHsv().Hue + 60) % 360, 100, 100) };
+        var last = SyncColors.LastOrDefault()?.Selection ?? LightSelection.Rgb(new RgbColor(255, 255, 255));
+        var next = last.Rgb is { } rgb ? LightSelection.Rgb(RgbColor.FromHsv((rgb.ToHsv().Hue + 60) % 360, 100, 100), last.Brightness ?? 100) : last;
+        var slot = new ColorSlot { Selection = next };
         slot.PropertyChanged += OnColorSlotChanged;
         SyncColors.Add(slot);
         RefreshColorSlots();
@@ -256,7 +280,7 @@ public sealed partial class MainViewModel
     public ObservableCollection<SyncProfile> SyncProfiles { get; } = new();
     [ObservableProperty] private SyncProfile? _selectedSyncProfile;
 
-    private ColorTrio CurrentTrio => ColorTrio.FromList(SyncColors.Select(s => s.Value).ToList());
+    private ColorTrio CurrentTrio => ColorTrio.FromSelections(SyncColors.Select(s => s.Selection).ToList());
 
     private void StoreTrio(string mode)
     {
@@ -272,7 +296,10 @@ public sealed partial class MainViewModel
     private void LoadTrio(string mode)
     {
         var t = mode switch { "audio-level" => _levelColors, "audio-beat" => _beatColors, "audio-pulse" => _pulseColors, _ => _spectrumColors };
-        FillColors(mode == "audio-spectrum" ? [t.First, t.Second, t.Third] : t.ToList());
+        var choices = t.ToSelections();
+        FillColors(mode == "audio-spectrum"
+            ? [choices[0], choices[Math.Min(1, choices.Count - 1)], choices[Math.Min(2, choices.Count - 1)]]
+            : choices);
     }
 
     partial void OnSyncModeChanged(string? oldValue, string newValue)
@@ -281,13 +308,41 @@ public sealed partial class MainViewModel
         LoadTrio(newValue);
         OnPropertyChanged(nameof(SyncIsAudio));
         OnPropertyChanged(nameof(SyncIsBeatPulse));
+        OnPropertyChanged(nameof(SyncIsBeat));
+        OnPropertyChanged(nameof(SyncCanUsePalette));
+        OnPropertyChanged(nameof(SyncCanAddColor));
         OnPropertyChanged(nameof(SyncHasRegularAudioColors));
+        OnPropertyChanged(nameof(SyncShowAudioPalette));
+        OnPropertyChanged(nameof(SyncShowPulseColors));
+        OnPropertyChanged(nameof(SyncShowBeatColors));
         OnPropertyChanged(nameof(SyncIsAmbilight));
         OnPropertyChanged(nameof(SyncAppSelected));
         OnPropertyChanged(nameof(SyncBrightnessLabel));
         OnPropertyChanged(nameof(SyncIsCustomArea));
         OnPropertyChanged(nameof(SyncCanAdjustSmoothing));
+        OnPropertyChanged(nameof(SyncShowSmoothing));
     }
+
+    partial void OnSyncAudioUseWhiteChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SyncCanUseBeatColors));
+        OnPropertyChanged(nameof(SyncCanUsePalette));
+        OnPropertyChanged(nameof(SyncCanAddColor));
+        OnPropertyChanged(nameof(SyncShowAudioPalette));
+        OnPropertyChanged(nameof(SyncShowPulseColors));
+        OnPropertyChanged(nameof(SyncShowBeatColors));
+    }
+
+    partial void OnSyncBeatColorTransitionChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SyncCanUsePalette));
+        OnPropertyChanged(nameof(SyncCanAddColor));
+        OnPropertyChanged(nameof(SyncShowAudioPalette));
+        OnPropertyChanged(nameof(SyncShowPulseColors));
+    }
+
+    partial void OnSyncAudioAutoGainChanged(bool value) =>
+        OnPropertyChanged(nameof(SyncShowManualGain));
 
     partial void OnSelectedSyncProfileChanged(SyncProfile? value)
     {
@@ -332,6 +387,11 @@ public sealed partial class MainViewModel
             SyncAudioFollowBrightness = s.AudioFollowBrightness;
             SyncBeatCycleColors = s.BeatCycleColors;
             SyncBeatRestBrightness = s.BeatRestBrightness;
+            SyncAudioUseWhite = s.AudioUseWhite;
+            SyncAudioWhiteKelvin = s.AudioWhiteKelvin;
+            SyncBeatColorTransition = s.BeatColorTransition;
+            SyncBeatStartSelection = s.BeatStartSelection ?? LightSelection.Rgb(s.BeatStartColor);
+            SyncBeatTargetSelection = s.BeatTargetSelection ?? LightSelection.Rgb(s.BeatTargetColor);
             if (SyncEndpointSelected) RefreshAudioDevices();
             var mode = ModeKey(s);
             if (mode == SyncMode) LoadTrio(mode); else SyncMode = mode;
@@ -393,7 +453,9 @@ public sealed partial class MainViewModel
                 or nameof(SyncMinSaturation) or nameof(SyncFollowBrightness) or nameof(SyncMinBrightness)
                 or nameof(SyncDarkThreshold) or nameof(SyncDark) or nameof(SyncSensitivity) or nameof(SyncAudioAutoGain)
                 or nameof(SyncAudioNoiseGate) or nameof(SyncAudioFollowBrightness) or nameof(SyncAudioAutomaticNoiseGate)
-                or nameof(SyncAudioResponse) or nameof(SyncBeatCycleColors) or nameof(SyncBeatRestBrightness))
+                or nameof(SyncAudioResponse) or nameof(SyncBeatCycleColors) or nameof(SyncBeatRestBrightness)
+                or nameof(SyncAudioUseWhite) or nameof(SyncAudioWhiteKelvin) or nameof(SyncBeatColorTransition) or nameof(SyncCustomColors)
+                or nameof(SyncBeatStartSelection) or nameof(SyncBeatTargetSelection))
                 _sync.UpdateLiveSettings(BuildSyncSettings());
         };
         RefreshSyncLamps();
@@ -432,8 +494,8 @@ public sealed partial class MainViewModel
     {
         var keep = SyncLampId;
         SyncLamps.Clear();
-        SyncLamps.Add(new LampChoice("", "Alle Lampen"));
-        foreach (var d in Devices) SyncLamps.Add(new LampChoice(d.Id, d.Name));
+        SyncLamps.Add(new LampChoice("", "Alle kompatiblen Lampen"));
+        foreach (var d in Devices.Where(d => d.Device is IMusicCapable)) SyncLamps.Add(new LampChoice(d.Id, d.Name));
         SyncLampId = SyncLamps.Any(l => l.Id == keep) ? keep : "";
     }
 
@@ -473,6 +535,13 @@ public sealed partial class MainViewModel
             BeatRestBrightness = (int)Math.Round(SyncBeatRestBrightness),
             BeatCycleColors = SyncBeatCycleColors,
             BeatPulseColors = _pulseColors,
+            AudioUseWhite = SyncAudioUseWhite,
+            AudioWhiteKelvin = (int)Math.Round(SyncAudioWhiteKelvin),
+            BeatColorTransition = SyncBeatColorTransition,
+            BeatStartColor = LightSelection.Preview(SyncBeatStartSelection),
+            BeatTargetColor = LightSelection.Preview(SyncBeatTargetSelection),
+            BeatStartSelection = SyncBeatStartSelection,
+            BeatTargetSelection = SyncBeatTargetSelection,
             Saturation = SyncSaturation / 100,
             Monitor = SyncMonitor,
             CustomRect = SyncRect,
@@ -502,8 +571,16 @@ public sealed partial class MainViewModel
             SyncStatus = "Starte …";
             var settings = BuildSyncSettings();
             await _config.UpdateAsync(c => c.Settings = c.Settings with { Sync = settings });
-            await _sync.StartAsync(settings);
-            RefreshRules();
+            var label = settings.Kind == SyncKind.Ambilight ? "Ambilight" : "Musik-Modus";
+            _layers.RemoveAll(l => l.Kind == LayerKind.Sync);
+            await PushLayerAsync(new LightLayer(LayerKind.Sync, label,
+                async () =>
+                {
+                    await _sync.StartAsync(settings);
+                    SetActive(label);
+                    RefreshRules();
+                },
+                () => _sync.StopAsync()));
         }
         catch (Exception ex)
         {
@@ -516,8 +593,11 @@ public sealed partial class MainViewModel
     private async Task StopSyncAsync()
     {
         var settings = BuildSyncSettings();
-        await _sync.StopAsync();
+        if (TopLayer(LayerKind.Sync) is { } layer) await PopLayerAsync(layer);
+        else await _sync.StopAsync();
+        _layers.RemoveAll(l => l.Kind == LayerKind.Sync);
         await _config.UpdateAsync(c => c.Settings = c.Settings with { Sync = settings });
         await Task.WhenAll(Devices.Select(d => d.RefreshAsync()));
+        if (_layers.Count == 0) SetActive("Manuell");
     }
 }
