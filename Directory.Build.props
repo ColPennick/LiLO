@@ -1,12 +1,12 @@
 <Project>
   <PropertyGroup>
-    <Version>0.9.17</Version>
+    <Version>0.9.18</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>LiLO</Product>
     <Authors>Lilith Frahm</Authors>
     <Company>Lilith Frahm</Company>
-    <Copyright>Copyright © 2026 Lilith Frahm. Alle Rechte vorbehalten.</Copyright>
-    <Description>Lilith's Light Organizer – lokale Steuerung von Lichtquellen und Effekten, ohne Cloud.</Description>
+    <Copyright>Copyright &#169; 2026 Lilith Frahm. Alle Rechte vorbehalten.</Copyright>
+    <Description>Lilith's Light Organizer &#8211; lokale Steuerung von Lichtquellen und Effekten, ohne Cloud.</Description>
 
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
